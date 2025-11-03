@@ -152,6 +152,11 @@
   border-left: 3px solid #52c41a;
 }
 
+/* Hide original item while dragging (overlay shows icon instead) */
+.todo-card-wrapper-dragging {
+  opacity: 0.4;
+}
+
 /* Responsive adjustments */
 @media (max-width: 768px) {
   .todo-card-metadata {

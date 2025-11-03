@@ -62,7 +62,8 @@ const TodoCard: React.FC<TodoCardProps> = ({
   const style = {
     transform: CSS.Translate.toString(transform),
     opacity: isDragging ? 0.5 : 1,
-    cursor: isDragging ? 'grabbing' : 'grab'
+    cursor: isDragging ? 'grabbing' : 'grab',
+    transition: isDragging ? 'none' : undefined
   };
 
   // Fetch dependency information
@@ -137,7 +138,7 @@ const TodoCard: React.FC<TodoCardProps> = ({
       style={style}
       {...attributes}
       {...listeners}
-      className={`todo-card-wrapper level-${level}`}
+      className={`todo-card-wrapper level-${level} ${isDragging ? 'todo-card-wrapper-dragging' : ''}`}
     >
       <Card
         className={`todo-card ${todo.status === 'completed' ? 'completed' : ''}`}

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Card, Tag, Space, Button, Tooltip } from 'antd';
-import { EyeOutlined, ClockCircleOutlined, FlagOutlined } from '@ant-design/icons';
+import { EyeOutlined, ClockCircleOutlined, FlagOutlined, DeleteOutlined, CheckOutlined, PlusCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 
@@ -27,9 +27,12 @@ interface ChatTodoCardProps {
   todo: Todo;
   category?: Category;
   onView: (todo: Todo) => void;
+  onDelete?: (id: number) => void;
+  onComplete?: (id: number) => void;
+  onAddToPlate?: (id: number) => void;
 }
 
-const ChatTodoCard: React.FC<ChatTodoCardProps> = ({ todo, category, onView }) => {
+const ChatTodoCard: React.FC<ChatTodoCardProps> = ({ todo, category, onView, onDelete, onComplete, onAddToPlate }) => {
   const [isHovered, setIsHovered] = useState(false);
 
   const getPriorityColor = (priority: number) => {
@@ -114,14 +117,46 @@ const ChatTodoCard: React.FC<ChatTodoCardProps> = ({ todo, category, onView }) =
 
         {isHovered && (
           <div style={{ marginLeft: 8 }}>
-            <Tooltip title="View Details">
-              <Button
-                type="primary"
-                size="small"
-                icon={<EyeOutlined />}
-                onClick={() => onView(todo)}
-              />
-            </Tooltip>
+            <Space size={4}>
+              <Tooltip title="View Details">
+                <Button
+                  size="small"
+                  icon={<EyeOutlined />}
+                  onClick={() => onView(todo)}
+                />
+              </Tooltip>
+              {onAddToPlate && todo.status !== 'completed' && (
+                <Tooltip title="Add to Today's Plate">
+                  <Button
+                    size="small"
+                    type="primary"
+                    icon={<PlusCircleOutlined />}
+                    onClick={() => onAddToPlate(todo.id)}
+                  />
+                </Tooltip>
+              )}
+              {onComplete && todo.status !== 'completed' && (
+                <Tooltip title="Complete">
+                  <Button
+                    size="small"
+                    type="primary"
+                    style={{ background: '#52c41a', borderColor: '#52c41a' }}
+                    icon={<CheckOutlined />}
+                    onClick={() => onComplete(todo.id)}
+                  />
+                </Tooltip>
+              )}
+              {onDelete && (
+                <Tooltip title="Delete">
+                  <Button
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    onClick={() => onDelete(todo.id)}
+                  />
+                </Tooltip>
+              )}
+            </Space>
           </div>
         )}
       </div>

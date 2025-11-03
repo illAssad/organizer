@@ -13,9 +13,10 @@ import {
   UserOutlined,
   RobotOutlined,
   CloseOutlined,
-  DeleteOutlined
+  DeleteOutlined,
+  CheckCircleOutlined
 } from '@ant-design/icons';
-import { Todo, useGetTodoTreeQuery, useGetCategoriesQuery, useUpdateTodoMutation, useDeleteTodoMutation } from '../store/api';
+import { Todo, useGetTodoTreeQuery, useGetCategoriesQuery, useUpdateTodoMutation, useDeleteTodoMutation, useCompleteTodoMutation, useAddToPlateMutation } from '../store/api';
 import ToolApprovalCard from './ToolApprovalCard';
 import ChatTodoCard from './ChatTodoCard';
 import TaskDetailsModal from './TaskDetailsModal';
@@ -66,6 +67,8 @@ export default function ChatPanel({ isOpen, onClose }: ChatPanelProps) {
   const { data: categories = [] } = useGetCategoriesQuery();
   const [updateTodo] = useUpdateTodoMutation();
   const [deleteTodo] = useDeleteTodoMutation();
+  const [completeTodo] = useCompleteTodoMutation();
+  const [addToPlate] = useAddToPlateMutation();
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Helper function to extract task IDs from Claude's message
@@ -183,6 +186,55 @@ export default function ChatPanel({ isOpen, onClose }: ChatPanelProps) {
     } catch (error) {
       console.error('Failed to delete todo:', error);
       message.error('Failed to delete task');
+    }
+  };
+
+  const handleCompleteTodo = async (id: number) => {
+    try {
+      await completeTodo(id).unwrap();
+      message.success('Task completed!');
+      fetchTodoTree();
+    } catch (error) {
+      console.error('Failed to complete todo:', error);
+      message.error('Failed to complete task');
+    }
+  };
+
+  const handleAddToPlate = async (id: number) => {
+    try {
+      await addToPlate({ todoId: id }).unwrap();
+      message.success('Task added to Today\'s Plate');
+    } catch (error) {
+      console.error('Failed to add to plate:', error);
+      message.error('Failed to add task to plate');
+    }
+  };
+
+  const handleAcceptPlan = async () => {
+    // Extract all task IDs from the last assistant message using segmentation
+    const lastAssistantMsg = messages.filter(m => m.role === 'assistant').pop();
+    if (!lastAssistantMsg) return;
+
+    const segments = segmentMessageByTasks(lastAssistantMsg.content);
+    const taskIds = segments
+      .filter(seg => seg.type === 'task' && seg.taskId)
+      .map(seg => seg.taskId!)
+      .filter((id, index, self) => self.indexOf(id) === index); // Remove duplicates
+
+    if (taskIds.length === 0) {
+      message.warning('No tasks found in the plan');
+      return;
+    }
+
+    try {
+      // Add all tasks to plate
+      for (const id of taskIds) {
+        await addToPlate({ todoId: id }).unwrap();
+      }
+      message.success(`Added ${taskIds.length} task(s) to Today's Plate`);
+    } catch (error) {
+      console.error('Failed to add tasks to plate:', error);
+      message.error('Failed to add some tasks to plate');
     }
   };
 
@@ -620,6 +672,9 @@ export default function ChatPanel({ isOpen, onClose }: ChatPanelProps) {
                             todo={todo}
                             category={getCategoryForTodo(todo)}
                             onView={handleViewTodo}
+                            onDelete={handleDeleteTodo}
+                            onComplete={handleCompleteTodo}
+                            onAddToPlate={handleAddToPlate}
                           />
                         </div>
 
@@ -659,6 +714,37 @@ export default function ChatPanel({ isOpen, onClose }: ChatPanelProps) {
               </div>
             );
           })}
+
+          {/* Accept Plan Button - show after last assistant message if it contains tasks */}
+          {messages.length > 0 && messages[messages.length - 1].role === 'assistant' && !loading && (() => {
+            const lastMsg = messages[messages.length - 1];
+            const segments = segmentMessageByTasks(lastMsg.content);
+            const taskIds = segments
+              .filter(seg => seg.type === 'task' && seg.taskId)
+              .map(seg => seg.taskId!)
+              .filter((id, index, self) => self.indexOf(id) === index);
+            return taskIds.length > 0 ? (
+              <div style={{ display: 'flex', justifyContent: 'center', marginTop: 16, marginBottom: 8 }}>
+                <Button
+                  type="primary"
+                  size="large"
+                  icon={<CheckCircleOutlined />}
+                  onClick={handleAcceptPlan}
+                  style={{
+                    background: '#52c41a',
+                    borderColor: '#52c41a',
+                    fontWeight: 600,
+                    height: '48px',
+                    fontSize: '16px',
+                    paddingLeft: '32px',
+                    paddingRight: '32px'
+                  }}
+                >
+                  Accept Plan - Add {taskIds.length} Task{taskIds.length !== 1 ? 's' : ''} to Today's Plate
+                </Button>
+              </div>
+            ) : null;
+          })()}
 
           {loading && (
             <div style={{ textAlign: 'center' }}>

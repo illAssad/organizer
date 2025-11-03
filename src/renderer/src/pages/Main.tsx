@@ -11,7 +11,7 @@ import {
   Col,
   Switch
 } from 'antd';
-import { DndContext, DragEndEvent, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { DndContext, DragEndEvent, DragStartEvent, DragOverlay, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import {
   PlusOutlined,
   SettingOutlined,
@@ -19,7 +19,8 @@ import {
   UnorderedListOutlined,
   CalendarOutlined,
   CheckCircleOutlined,
-  InboxOutlined
+  InboxOutlined,
+  DragOutlined
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -81,6 +82,7 @@ export default function Main() {
     return saved ? JSON.parse(saved) : false;
   });
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [activeDragId, setActiveDragId] = useState<string | null>(null);
 
   // Persist compact view preference
   useEffect(() => {
@@ -170,8 +172,14 @@ export default function Main() {
     }
   };
 
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveDragId(event.active.id as string);
+  };
+
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
+
+    setActiveDragId(null);
 
     if (!over) return;
 
@@ -224,7 +232,7 @@ export default function Main() {
   }, [todos, sortBy, groupBy, categories]);
 
   return (
-    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+    <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <Layout
         className="app-layout"
         style={{
@@ -400,6 +408,21 @@ export default function Main() {
         onClose={() => setIsChatOpen(false)}
       />
       </Layout>
+
+      {/* Drag Overlay - shows grabbing hand cursor */}
+      <DragOverlay>
+        {activeDragId ? (
+          <div
+            style={{
+              fontSize: '48px',
+              cursor: 'grabbing',
+              filter: 'drop-shadow(0 4px 8px rgba(0, 0, 0, 0.3))'
+            }}
+          >
+            ✊
+          </div>
+        ) : null}
+      </DragOverlay>
     </DndContext>
   );
 }

@@ -138,6 +138,11 @@
   transform-origin: top;
 }
 
+/* Hide original item while dragging (overlay shows icon instead) */
+.compact-todo-row-dragging {
+  opacity: 0.4;
+}
+
 /* Responsive adjustments */
 @media (max-width: 768px) {
   .compact-title {

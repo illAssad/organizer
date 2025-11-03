@@ -57,7 +57,8 @@ const CompactTodoRow: React.FC<CompactTodoRowProps> = ({
   const dragStyle = {
     transform: CSS.Translate.toString(transform),
     opacity: isDragging ? 0.5 : 1,
-    cursor: isDragging ? 'grabbing' : 'grab'
+    cursor: isDragging ? 'grabbing' : 'grab',
+    transition: isDragging ? 'none' : undefined
   };
 
   const getPriorityColor = (priority: number) => {
@@ -98,7 +99,7 @@ const CompactTodoRow: React.FC<CompactTodoRowProps> = ({
       ref={setNodeRef}
       {...attributes}
       {...listeners}
-      className={`compact-todo-row ${isHovered ? 'compact-todo-row-hovered' : ''}`}
+      className={`compact-todo-row ${isHovered ? 'compact-todo-row-hovered' : ''} ${isDragging ? 'compact-todo-row-dragging' : ''}`}
       style={{
         ...dragStyle,
         marginLeft: level * 24,
