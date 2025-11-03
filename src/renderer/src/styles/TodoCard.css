@@ -1,0 +1,166 @@
+/* Todo Card Wrapper */
+.todo-card-wrapper {
+  margin-bottom: 12px;
+}
+
+.todo-card-wrapper.level-0 {
+  margin-left: 0;
+}
+
+.todo-card-wrapper.level-1 {
+  margin-left: 24px;
+}
+
+.todo-card-wrapper.level-2 {
+  margin-left: 48px;
+}
+
+/* Main Card */
+.todo-card {
+  border-radius: 8px;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.todo-card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.todo-card.completed {
+  opacity: 0.7;
+  background-color: #f5f5f5;
+}
+
+.todo-card.completed .todo-card-title {
+  text-decoration: line-through;
+  color: #999;
+}
+
+/* Card Header - Category + Actions */
+.todo-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  min-height: 24px; /* Reserve space even when category is missing */
+}
+
+.todo-card-category {
+  flex: 1;
+}
+
+.todo-card-actions {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.todo-card:hover .todo-card-actions {
+  opacity: 1;
+}
+
+/* Title */
+.todo-card-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  margin-bottom: 4px;
+  color: #262626;
+  cursor: pointer;
+}
+
+.todo-card-title:hover {
+  color: #1890ff;
+}
+
+/* Description */
+.todo-card-description {
+  font-size: 14px;
+  color: #8c8c8c;
+  line-height: 1.5;
+  margin-bottom: 12px;
+  min-height: 21px; /* Reserve space for consistent layout */
+}
+
+/* Metadata Grid - Always same structure */
+.todo-card-metadata {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #f0f0f0;
+}
+
+.metadata-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.metadata-label {
+  font-weight: 500;
+  color: #595959;
+  min-width: 60px;
+}
+
+.metadata-value {
+  color: #262626;
+  flex: 1;
+}
+
+/* Date Formatting */
+.overdue {
+  color: #ff4d4f;
+  font-weight: 600;
+}
+
+.today {
+  color: #1890ff;
+  font-weight: 600;
+}
+
+/* Children Section */
+.todo-card-children-section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #f0f0f0;
+}
+
+.expand-button {
+  padding: 0;
+  height: auto;
+  font-size: 13px;
+  color: #1890ff;
+}
+
+.expand-button:hover {
+  color: #40a9ff;
+}
+
+.todo-card-children {
+  margin-top: 12px;
+  padding-left: 0;
+}
+
+/* Nested card styling */
+.level-1 .todo-card {
+  border-left: 3px solid #1890ff;
+}
+
+.level-2 .todo-card {
+  border-left: 3px solid #52c41a;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .todo-card-metadata {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .todo-card-wrapper.level-1,
+  .todo-card-wrapper.level-2 {
+    margin-left: 16px;
+  }
+}
