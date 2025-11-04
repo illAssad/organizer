@@ -325,6 +325,506 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
     }
   });
 
+  // ===== VISION ENDPOINTS =====
+
+  // Get all visions
+  server.get('/api/visions', async () => {
+    return queries.getAllVisions();
+  });
+
+  // Get active visions
+  server.get('/api/visions/active', async () => {
+    return queries.getActiveVisions();
+  });
+
+  // Get single vision
+  server.get<{ Params: { id: string } }>('/api/visions/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+    const vision = queries.getVisionById(id);
+
+    if (!vision) {
+      reply.code(404).send({ error: 'Vision not found' });
+      return;
+    }
+
+    return vision;
+  });
+
+  // Create vision
+  server.post<{ Body: queries.Vision }>('/api/visions', async (request, reply) => {
+    try {
+      const id = queries.createVision(request.body);
+      const vision = queries.getVisionById(id);
+      reply.code(201).send(vision);
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Update vision
+  server.put<{ Params: { id: string }; Body: Partial<queries.Vision> }>('/api/visions/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.updateVision(id, request.body);
+      const vision = queries.getVisionById(id);
+      return vision;
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Delete vision
+  server.delete<{ Params: { id: string } }>('/api/visions/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.deleteVision(id);
+      reply.code(204).send();
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // ===== ANNUAL GOAL ENDPOINTS =====
+
+  // Get all annual goals
+  server.get('/api/annual-goals', async () => {
+    return queries.getAllAnnualGoals();
+  });
+
+  // Get annual goals by vision
+  server.get<{ Params: { visionId: string } }>('/api/annual-goals/vision/:visionId', async (request) => {
+    const visionId = parseInt(request.params.visionId);
+    return queries.getAnnualGoalsByVision(visionId);
+  });
+
+  // Get annual goals by year
+  server.get<{ Params: { year: string } }>('/api/annual-goals/year/:year', async (request) => {
+    const year = parseInt(request.params.year);
+    return queries.getAnnualGoalsByYear(year);
+  });
+
+  // Get single annual goal
+  server.get<{ Params: { id: string } }>('/api/annual-goals/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+    const goal = queries.getAnnualGoalById(id);
+
+    if (!goal) {
+      reply.code(404).send({ error: 'Annual goal not found' });
+      return;
+    }
+
+    return goal;
+  });
+
+  // Create annual goal
+  server.post<{ Body: queries.AnnualGoal }>('/api/annual-goals', async (request, reply) => {
+    try {
+      const id = queries.createAnnualGoal(request.body);
+      const goal = queries.getAnnualGoalById(id);
+      reply.code(201).send(goal);
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Update annual goal
+  server.put<{ Params: { id: string }; Body: Partial<queries.AnnualGoal> }>('/api/annual-goals/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.updateAnnualGoal(id, request.body);
+      const goal = queries.getAnnualGoalById(id);
+      return goal;
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Delete annual goal
+  server.delete<{ Params: { id: string } }>('/api/annual-goals/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.deleteAnnualGoal(id);
+      reply.code(204).send();
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // ===== QUARTERLY OKR ENDPOINTS =====
+
+  // Get all OKRs
+  server.get('/api/okrs', async () => {
+    return queries.getAllQuarterlyOKRs();
+  });
+
+  // Get OKRs by annual goal
+  server.get<{ Params: { goalId: string } }>('/api/okrs/goal/:goalId', async (request) => {
+    const goalId = parseInt(request.params.goalId);
+    return queries.getQuarterlyOKRsByGoal(goalId);
+  });
+
+  // Get OKRs by period
+  server.get<{ Querystring: { year: string; quarter: string } }>('/api/okrs/period', async (request) => {
+    const { year, quarter } = request.query;
+    return queries.getQuarterlyOKRsByPeriod(parseInt(year), parseInt(quarter));
+  });
+
+  // Get single OKR
+  server.get<{ Params: { id: string } }>('/api/okrs/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+    const okr = queries.getQuarterlyOKRById(id);
+
+    if (!okr) {
+      reply.code(404).send({ error: 'OKR not found' });
+      return;
+    }
+
+    return okr;
+  });
+
+  // Create OKR
+  server.post<{ Body: queries.QuarterlyOKR }>('/api/okrs', async (request, reply) => {
+    try {
+      const id = queries.createQuarterlyOKR(request.body);
+      const okr = queries.getQuarterlyOKRById(id);
+      reply.code(201).send(okr);
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Update OKR
+  server.put<{ Params: { id: string }; Body: Partial<queries.QuarterlyOKR> }>('/api/okrs/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.updateQuarterlyOKR(id, request.body);
+      const okr = queries.getQuarterlyOKRById(id);
+      return okr;
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Delete OKR
+  server.delete<{ Params: { id: string } }>('/api/okrs/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.deleteQuarterlyOKR(id);
+      reply.code(204).send();
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // ===== KEY RESULT ENDPOINTS =====
+
+  // Get key results by OKR
+  server.get<{ Params: { okrId: string } }>('/api/key-results/okr/:okrId', async (request) => {
+    const okrId = parseInt(request.params.okrId);
+    return queries.getKeyResultsByOKR(okrId);
+  });
+
+  // Get single key result
+  server.get<{ Params: { id: string } }>('/api/key-results/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+    const keyResult = queries.getKeyResultById(id);
+
+    if (!keyResult) {
+      reply.code(404).send({ error: 'Key result not found' });
+      return;
+    }
+
+    return keyResult;
+  });
+
+  // Create key result
+  server.post<{ Body: queries.KeyResult }>('/api/key-results', async (request, reply) => {
+    try {
+      const id = queries.createKeyResult(request.body);
+      const keyResult = queries.getKeyResultById(id);
+      reply.code(201).send(keyResult);
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Update key result
+  server.put<{ Params: { id: string }; Body: Partial<queries.KeyResult> }>('/api/key-results/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.updateKeyResult(id, request.body);
+      const keyResult = queries.getKeyResultById(id);
+      return keyResult;
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Delete key result
+  server.delete<{ Params: { id: string } }>('/api/key-results/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.deleteKeyResult(id);
+      reply.code(204).send();
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // ===== GOAL LINK ENDPOINTS =====
+
+  // Get goal links by todo
+  server.get<{ Params: { todoId: string } }>('/api/goal-links/todo/:todoId', async (request) => {
+    const todoId = parseInt(request.params.todoId);
+    return queries.getGoalLinksByTodo(todoId);
+  });
+
+  // Get todos by vision
+  server.get<{ Params: { visionId: string } }>('/api/visions/:visionId/todos', async (request) => {
+    const visionId = parseInt(request.params.visionId);
+    return queries.getTodosByVision(visionId);
+  });
+
+  // Get todos by annual goal
+  server.get<{ Params: { goalId: string } }>('/api/annual-goals/:goalId/todos', async (request) => {
+    const goalId = parseInt(request.params.goalId);
+    return queries.getTodosByAnnualGoal(goalId);
+  });
+
+  // Get todos by OKR
+  server.get<{ Params: { okrId: string } }>('/api/okrs/:okrId/todos', async (request) => {
+    const okrId = parseInt(request.params.okrId);
+    return queries.getTodosByOKR(okrId);
+  });
+
+  // Create goal link
+  server.post<{ Body: queries.GoalLink }>('/api/goal-links', async (request, reply) => {
+    try {
+      const id = queries.createGoalLink(request.body);
+      reply.code(201).send({ id, ...request.body });
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Delete goal link
+  server.delete<{ Params: { id: string } }>('/api/goal-links/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.deleteGoalLink(id);
+      reply.code(204).send();
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // ===== METRIC ENDPOINTS =====
+
+  // Get all metrics
+  server.get('/api/metrics', async () => {
+    return queries.getAllMetrics();
+  });
+
+  // Get active metrics
+  server.get('/api/metrics/active', async () => {
+    return queries.getActiveMetrics();
+  });
+
+  // Get metrics by category
+  server.get<{ Params: { category: string } }>('/api/metrics/category/:category', async (request) => {
+    return queries.getMetricsByCategory(request.params.category);
+  });
+
+  // Get single metric
+  server.get<{ Params: { id: string } }>('/api/metrics/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+    const metric = queries.getMetricById(id);
+
+    if (!metric) {
+      reply.code(404).send({ error: 'Metric not found' });
+      return;
+    }
+
+    return metric;
+  });
+
+  // Create metric
+  server.post<{ Body: queries.Metric }>('/api/metrics', async (request, reply) => {
+    try {
+      const id = queries.createMetric(request.body);
+      const metric = queries.getMetricById(id);
+      reply.code(201).send(metric);
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Update metric
+  server.put<{ Params: { id: string }; Body: Partial<queries.Metric> }>('/api/metrics/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.updateMetric(id, request.body);
+      const metric = queries.getMetricById(id);
+      return metric;
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Delete metric
+  server.delete<{ Params: { id: string } }>('/api/metrics/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.deleteMetric(id);
+      reply.code(204).send();
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // ===== METRIC DATA POINT ENDPOINTS =====
+
+  // Get data points for a metric
+  server.get<{ Params: { metricId: string }; Querystring: { limit?: string } }>('/api/metric-data-points/metric/:metricId', async (request) => {
+    const metricId = parseInt(request.params.metricId);
+    const limit = request.query.limit ? parseInt(request.query.limit) : undefined;
+    return queries.getMetricDataPoints(metricId, limit);
+  });
+
+  // Get data points by date range
+  server.get<{ Params: { metricId: string }; Querystring: { start: string; end: string } }>('/api/metric-data-points/metric/:metricId/range', async (request) => {
+    const metricId = parseInt(request.params.metricId);
+    const { start, end } = request.query;
+    return queries.getMetricDataPointsByDateRange(metricId, start, end);
+  });
+
+  // Get latest value for a metric
+  server.get<{ Params: { metricId: string } }>('/api/metric-data-points/metric/:metricId/latest', async (request, reply) => {
+    const metricId = parseInt(request.params.metricId);
+    const dataPoint = queries.getLatestMetricValue(metricId);
+
+    if (!dataPoint) {
+      reply.code(404).send({ error: 'No data points found for this metric' });
+      return;
+    }
+
+    return dataPoint;
+  });
+
+  // Create data point
+  server.post<{ Body: queries.MetricDataPoint }>('/api/metric-data-points', async (request, reply) => {
+    try {
+      const id = queries.createMetricDataPoint(request.body);
+      reply.code(201).send({ id, ...request.body });
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Update data point
+  server.put<{ Params: { id: string }; Body: Partial<queries.MetricDataPoint> }>('/api/metric-data-points/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.updateMetricDataPoint(id, request.body);
+      reply.code(200).send({ id, ...request.body });
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Delete data point
+  server.delete<{ Params: { id: string } }>('/api/metric-data-points/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.deleteMetricDataPoint(id);
+      reply.code(204).send();
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // ===== METRIC GOAL ENDPOINTS =====
+
+  // Get metric goals by metric
+  server.get<{ Params: { metricId: string } }>('/api/metric-goals/metric/:metricId', async (request) => {
+    const metricId = parseInt(request.params.metricId);
+    return queries.getMetricGoalsByMetric(metricId);
+  });
+
+  // Get active metric goals
+  server.get('/api/metric-goals/active', async () => {
+    return queries.getActiveMetricGoals();
+  });
+
+  // Create metric goal
+  server.post<{ Body: queries.MetricGoal }>('/api/metric-goals', async (request, reply) => {
+    try {
+      const id = queries.createMetricGoal(request.body);
+      reply.code(201).send({ id, ...request.body });
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Update metric goal
+  server.put<{ Params: { id: string }; Body: Partial<queries.MetricGoal> }>('/api/metric-goals/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.updateMetricGoal(id, request.body);
+      reply.code(200).send({ id, ...request.body });
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Delete metric goal
+  server.delete<{ Params: { id: string } }>('/api/metric-goals/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+
+    try {
+      queries.deleteMetricGoal(id);
+      reply.code(204).send();
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // ===== DATA MANAGEMENT ENDPOINTS =====
+
+  // Clear all metric data (data points and goals)
+  server.post('/api/admin/clear-metric-data', async (request, reply) => {
+    try {
+      queries.clearMetricData();
+      reply.send({ message: 'All metric data cleared successfully' });
+    } catch (error: any) {
+      reply.code(500).send({ error: error.message });
+    }
+  });
+
+  // Clear all todo data
+  server.post('/api/admin/clear-todo-data', async (request, reply) => {
+    try {
+      queries.clearTodoData();
+      reply.send({ message: 'All todo data cleared successfully' });
+    } catch (error: any) {
+      reply.code(500).send({ error: error.message });
+    }
+  });
+
   // Start server
   try {
     await server.listen({ port, host: '127.0.0.1' });

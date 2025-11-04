@@ -1,4 +1,4 @@
-import { getDatabase } from './db.js';
+import { getDatabase, clearAllMetricData, clearAllTodoData } from './db.js';
 
 export interface Todo {
   id?: number;
@@ -717,4 +717,810 @@ export function getPlateCount(): number {
 
   const result = stmt.get() as { count: number };
   return result.count;
+}
+
+// ============================================================================
+// GOAL HIERARCHY & LIFE PLANNING
+// ============================================================================
+
+export interface Vision {
+  id?: number;
+  title: string;
+  description?: string;
+  target_year: number;
+  category?: 'career' | 'financial' | 'health' | 'relationships' | 'personal' | 'other';
+  status?: 'active' | 'achieved' | 'abandoned' | 'on_hold';
+  created_at?: string;
+  updated_at?: string;
+  achieved_at?: string;
+}
+
+export interface AnnualGoal {
+  id?: number;
+  vision_id?: number;
+  title: string;
+  description?: string;
+  target_year: number;
+  category?: 'career' | 'financial' | 'health' | 'relationships' | 'personal' | 'other';
+  status?: 'not_started' | 'in_progress' | 'achieved' | 'abandoned' | 'on_hold';
+  progress_percentage?: number;
+  created_at?: string;
+  updated_at?: string;
+  achieved_at?: string;
+}
+
+export interface QuarterlyOKR {
+  id?: number;
+  annual_goal_id?: number;
+  title: string;
+  description?: string;
+  year: number;
+  quarter: 1 | 2 | 3 | 4;
+  category?: 'career' | 'financial' | 'health' | 'relationships' | 'personal' | 'other';
+  status?: 'not_started' | 'in_progress' | 'achieved' | 'abandoned' | 'on_hold';
+  progress_percentage?: number;
+  created_at?: string;
+  updated_at?: string;
+  achieved_at?: string;
+}
+
+export interface KeyResult {
+  id?: number;
+  okr_id: number;
+  title: string;
+  description?: string;
+  target_value?: number;
+  current_value?: number;
+  unit?: string;
+  status?: 'not_started' | 'in_progress' | 'achieved' | 'abandoned';
+  created_at?: string;
+  updated_at?: string;
+  achieved_at?: string;
+}
+
+export interface GoalLink {
+  id?: number;
+  todo_id: number;
+  vision_id?: number;
+  annual_goal_id?: number;
+  okr_id?: number;
+  key_result_id?: number;
+  created_at?: string;
+}
+
+// ===== VISION OPERATIONS =====
+
+export function createVision(vision: Vision): number {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    INSERT INTO visions (title, description, target_year, category, status)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  const result = stmt.run(
+    vision.title,
+    vision.description || null,
+    vision.target_year,
+    vision.category || 'other',
+    vision.status || 'active'
+  );
+  return result.lastInsertRowid as number;
+}
+
+export function getVisionById(id: number): Vision | null {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM visions WHERE id = ?');
+  return stmt.get(id) as Vision | null;
+}
+
+export function getAllVisions(): Vision[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM visions ORDER BY target_year DESC, created_at DESC');
+  return stmt.all() as Vision[];
+}
+
+export function getActiveVisions(): Vision[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM visions WHERE status = ? ORDER BY target_year DESC', );
+  return stmt.all('active') as Vision[];
+}
+
+export function updateVision(id: number, updates: Partial<Vision>): void {
+  const db = getDatabase();
+  const fields: string[] = [];
+  const values: any[] = [];
+
+  if (updates.title !== undefined) {
+    fields.push('title = ?');
+    values.push(updates.title);
+  }
+  if (updates.description !== undefined) {
+    fields.push('description = ?');
+    values.push(updates.description);
+  }
+  if (updates.target_year !== undefined) {
+    fields.push('target_year = ?');
+    values.push(updates.target_year);
+  }
+  if (updates.category !== undefined) {
+    fields.push('category = ?');
+    values.push(updates.category);
+  }
+  if (updates.status !== undefined) {
+    fields.push('status = ?');
+    values.push(updates.status);
+  }
+  if (updates.achieved_at !== undefined) {
+    fields.push('achieved_at = ?');
+    values.push(updates.achieved_at);
+  }
+
+  fields.push('updated_at = CURRENT_TIMESTAMP');
+  values.push(id);
+
+  const stmt = db.prepare(`UPDATE visions SET ${fields.join(', ')} WHERE id = ?`);
+  stmt.run(...values);
+}
+
+export function deleteVision(id: number): void {
+  const db = getDatabase();
+  const stmt = db.prepare('DELETE FROM visions WHERE id = ?');
+  stmt.run(id);
+}
+
+// ===== ANNUAL GOAL OPERATIONS =====
+
+export function createAnnualGoal(goal: AnnualGoal): number {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    INSERT INTO annual_goals (vision_id, title, description, target_year, category, status, progress_percentage)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+  const result = stmt.run(
+    goal.vision_id || null,
+    goal.title,
+    goal.description || null,
+    goal.target_year,
+    goal.category || 'other',
+    goal.status || 'not_started',
+    goal.progress_percentage || 0
+  );
+  return result.lastInsertRowid as number;
+}
+
+export function getAnnualGoalById(id: number): AnnualGoal | null {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM annual_goals WHERE id = ?');
+  return stmt.get(id) as AnnualGoal | null;
+}
+
+export function getAllAnnualGoals(): AnnualGoal[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM annual_goals ORDER BY target_year DESC, created_at DESC');
+  return stmt.all() as AnnualGoal[];
+}
+
+export function getAnnualGoalsByVision(visionId: number): AnnualGoal[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM annual_goals WHERE vision_id = ? ORDER BY target_year DESC');
+  return stmt.all(visionId) as AnnualGoal[];
+}
+
+export function getAnnualGoalsByYear(year: number): AnnualGoal[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM annual_goals WHERE target_year = ? ORDER BY created_at DESC');
+  return stmt.all(year) as AnnualGoal[];
+}
+
+export function updateAnnualGoal(id: number, updates: Partial<AnnualGoal>): void {
+  const db = getDatabase();
+  const fields: string[] = [];
+  const values: any[] = [];
+
+  if (updates.vision_id !== undefined) {
+    fields.push('vision_id = ?');
+    values.push(updates.vision_id);
+  }
+  if (updates.title !== undefined) {
+    fields.push('title = ?');
+    values.push(updates.title);
+  }
+  if (updates.description !== undefined) {
+    fields.push('description = ?');
+    values.push(updates.description);
+  }
+  if (updates.target_year !== undefined) {
+    fields.push('target_year = ?');
+    values.push(updates.target_year);
+  }
+  if (updates.category !== undefined) {
+    fields.push('category = ?');
+    values.push(updates.category);
+  }
+  if (updates.status !== undefined) {
+    fields.push('status = ?');
+    values.push(updates.status);
+  }
+  if (updates.progress_percentage !== undefined) {
+    fields.push('progress_percentage = ?');
+    values.push(updates.progress_percentage);
+  }
+  if (updates.achieved_at !== undefined) {
+    fields.push('achieved_at = ?');
+    values.push(updates.achieved_at);
+  }
+
+  fields.push('updated_at = CURRENT_TIMESTAMP');
+  values.push(id);
+
+  const stmt = db.prepare(`UPDATE annual_goals SET ${fields.join(', ')} WHERE id = ?`);
+  stmt.run(...values);
+}
+
+export function deleteAnnualGoal(id: number): void {
+  const db = getDatabase();
+  const stmt = db.prepare('DELETE FROM annual_goals WHERE id = ?');
+  stmt.run(id);
+}
+
+// ===== QUARTERLY OKR OPERATIONS =====
+
+export function createQuarterlyOKR(okr: QuarterlyOKR): number {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    INSERT INTO quarterly_okrs (annual_goal_id, title, description, year, quarter, category, status, progress_percentage)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const result = stmt.run(
+    okr.annual_goal_id || null,
+    okr.title,
+    okr.description || null,
+    okr.year,
+    okr.quarter,
+    okr.category || 'other',
+    okr.status || 'not_started',
+    okr.progress_percentage || 0
+  );
+  return result.lastInsertRowid as number;
+}
+
+export function getQuarterlyOKRById(id: number): QuarterlyOKR | null {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM quarterly_okrs WHERE id = ?');
+  return stmt.get(id) as QuarterlyOKR | null;
+}
+
+export function getAllQuarterlyOKRs(): QuarterlyOKR[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM quarterly_okrs ORDER BY year DESC, quarter DESC');
+  return stmt.all() as QuarterlyOKR[];
+}
+
+export function getQuarterlyOKRsByGoal(annualGoalId: number): QuarterlyOKR[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM quarterly_okrs WHERE annual_goal_id = ? ORDER BY year DESC, quarter DESC');
+  return stmt.all(annualGoalId) as QuarterlyOKR[];
+}
+
+export function getQuarterlyOKRsByPeriod(year: number, quarter: number): QuarterlyOKR[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM quarterly_okrs WHERE year = ? AND quarter = ?');
+  return stmt.all(year, quarter) as QuarterlyOKR[];
+}
+
+export function updateQuarterlyOKR(id: number, updates: Partial<QuarterlyOKR>): void {
+  const db = getDatabase();
+  const fields: string[] = [];
+  const values: any[] = [];
+
+  if (updates.annual_goal_id !== undefined) {
+    fields.push('annual_goal_id = ?');
+    values.push(updates.annual_goal_id);
+  }
+  if (updates.title !== undefined) {
+    fields.push('title = ?');
+    values.push(updates.title);
+  }
+  if (updates.description !== undefined) {
+    fields.push('description = ?');
+    values.push(updates.description);
+  }
+  if (updates.year !== undefined) {
+    fields.push('year = ?');
+    values.push(updates.year);
+  }
+  if (updates.quarter !== undefined) {
+    fields.push('quarter = ?');
+    values.push(updates.quarter);
+  }
+  if (updates.category !== undefined) {
+    fields.push('category = ?');
+    values.push(updates.category);
+  }
+  if (updates.status !== undefined) {
+    fields.push('status = ?');
+    values.push(updates.status);
+  }
+  if (updates.progress_percentage !== undefined) {
+    fields.push('progress_percentage = ?');
+    values.push(updates.progress_percentage);
+  }
+  if (updates.achieved_at !== undefined) {
+    fields.push('achieved_at = ?');
+    values.push(updates.achieved_at);
+  }
+
+  fields.push('updated_at = CURRENT_TIMESTAMP');
+  values.push(id);
+
+  const stmt = db.prepare(`UPDATE quarterly_okrs SET ${fields.join(', ')} WHERE id = ?`);
+  stmt.run(...values);
+}
+
+export function deleteQuarterlyOKR(id: number): void {
+  const db = getDatabase();
+  const stmt = db.prepare('DELETE FROM quarterly_okrs WHERE id = ?');
+  stmt.run(id);
+}
+
+// ===== KEY RESULT OPERATIONS =====
+
+export function createKeyResult(keyResult: KeyResult): number {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    INSERT INTO key_results (okr_id, title, description, target_value, current_value, unit, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+  const result = stmt.run(
+    keyResult.okr_id,
+    keyResult.title,
+    keyResult.description || null,
+    keyResult.target_value || null,
+    keyResult.current_value || 0,
+    keyResult.unit || null,
+    keyResult.status || 'not_started'
+  );
+  return result.lastInsertRowid as number;
+}
+
+export function getKeyResultById(id: number): KeyResult | null {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM key_results WHERE id = ?');
+  return stmt.get(id) as KeyResult | null;
+}
+
+export function getKeyResultsByOKR(okrId: number): KeyResult[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM key_results WHERE okr_id = ? ORDER BY created_at ASC');
+  return stmt.all(okrId) as KeyResult[];
+}
+
+export function updateKeyResult(id: number, updates: Partial<KeyResult>): void {
+  const db = getDatabase();
+  const fields: string[] = [];
+  const values: any[] = [];
+
+  if (updates.title !== undefined) {
+    fields.push('title = ?');
+    values.push(updates.title);
+  }
+  if (updates.description !== undefined) {
+    fields.push('description = ?');
+    values.push(updates.description);
+  }
+  if (updates.target_value !== undefined) {
+    fields.push('target_value = ?');
+    values.push(updates.target_value);
+  }
+  if (updates.current_value !== undefined) {
+    fields.push('current_value = ?');
+    values.push(updates.current_value);
+  }
+  if (updates.unit !== undefined) {
+    fields.push('unit = ?');
+    values.push(updates.unit);
+  }
+  if (updates.status !== undefined) {
+    fields.push('status = ?');
+    values.push(updates.status);
+  }
+  if (updates.achieved_at !== undefined) {
+    fields.push('achieved_at = ?');
+    values.push(updates.achieved_at);
+  }
+
+  fields.push('updated_at = CURRENT_TIMESTAMP');
+  values.push(id);
+
+  const stmt = db.prepare(`UPDATE key_results SET ${fields.join(', ')} WHERE id = ?`);
+  stmt.run(...values);
+}
+
+export function deleteKeyResult(id: number): void {
+  const db = getDatabase();
+  const stmt = db.prepare('DELETE FROM key_results WHERE id = ?');
+  stmt.run(id);
+}
+
+// ===== GOAL LINK OPERATIONS =====
+
+export function createGoalLink(link: GoalLink): number {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    INSERT INTO goal_links (todo_id, vision_id, annual_goal_id, okr_id, key_result_id)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  const result = stmt.run(
+    link.todo_id,
+    link.vision_id || null,
+    link.annual_goal_id || null,
+    link.okr_id || null,
+    link.key_result_id || null
+  );
+  return result.lastInsertRowid as number;
+}
+
+export function getGoalLinksByTodo(todoId: number): GoalLink[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM goal_links WHERE todo_id = ?');
+  return stmt.all(todoId) as GoalLink[];
+}
+
+export function getTodosByVision(visionId: number): Todo[] {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    SELECT t.* FROM todos t
+    INNER JOIN goal_links gl ON t.id = gl.todo_id
+    WHERE gl.vision_id = ?
+    ORDER BY t.created_at DESC
+  `);
+  return stmt.all(visionId) as Todo[];
+}
+
+export function getTodosByAnnualGoal(annualGoalId: number): Todo[] {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    SELECT t.* FROM todos t
+    INNER JOIN goal_links gl ON t.id = gl.todo_id
+    WHERE gl.annual_goal_id = ?
+    ORDER BY t.created_at DESC
+  `);
+  return stmt.all(annualGoalId) as Todo[];
+}
+
+export function getTodosByOKR(okrId: number): Todo[] {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    SELECT t.* FROM todos t
+    INNER JOIN goal_links gl ON t.id = gl.todo_id
+    WHERE gl.okr_id = ?
+    ORDER BY t.created_at DESC
+  `);
+  return stmt.all(okrId) as Todo[];
+}
+
+export function deleteGoalLink(id: number): void {
+  const db = getDatabase();
+  const stmt = db.prepare('DELETE FROM goal_links WHERE id = ?');
+  stmt.run(id);
+}
+
+// ============================================================================
+// METRICS TRACKING
+// ============================================================================
+
+export interface Metric {
+  id?: number;
+  name: string;
+  description?: string;
+  category?: 'health' | 'financial' | 'productivity' | 'habit' | 'custom';
+  unit?: string;
+  metric_type?: 'number' | 'currency' | 'duration' | 'percentage' | 'boolean';
+  target_value?: number;
+  target_direction?: 'increase' | 'decrease' | 'maintain';
+  color?: string;
+  icon?: string;
+  is_active?: number;
+  display_order?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface MetricDataPoint {
+  id?: number;
+  metric_id: number;
+  value: number;
+  recorded_at?: string;
+  notes?: string;
+  created_at?: string;
+}
+
+export interface MetricGoal {
+  id?: number;
+  metric_id: number;
+  target_value: number;
+  target_date: string;
+  description?: string;
+  status?: 'active' | 'achieved' | 'missed' | 'abandoned';
+  created_at?: string;
+  updated_at?: string;
+  achieved_at?: string;
+}
+
+// ===== METRIC OPERATIONS =====
+
+export function createMetric(metric: Metric): number {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    INSERT INTO metrics (name, description, category, unit, metric_type, target_value, target_direction, color, icon, is_active, display_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const result = stmt.run(
+    metric.name,
+    metric.description || null,
+    metric.category || 'custom',
+    metric.unit || null,
+    metric.metric_type || 'number',
+    metric.target_value || null,
+    metric.target_direction || 'increase',
+    metric.color || '#1890ff',
+    metric.icon || null,
+    metric.is_active !== undefined ? metric.is_active : 1,
+    metric.display_order || 0
+  );
+  return result.lastInsertRowid as number;
+}
+
+export function getMetricById(id: number): Metric | null {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM metrics WHERE id = ?');
+  return stmt.get(id) as Metric | null;
+}
+
+export function getAllMetrics(): Metric[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM metrics ORDER BY display_order ASC, created_at DESC');
+  return stmt.all() as Metric[];
+}
+
+export function getActiveMetrics(): Metric[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM metrics WHERE is_active = 1 ORDER BY display_order ASC');
+  return stmt.all() as Metric[];
+}
+
+export function getMetricsByCategory(category: string): Metric[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM metrics WHERE category = ? AND is_active = 1 ORDER BY display_order ASC');
+  return stmt.all(category) as Metric[];
+}
+
+export function updateMetric(id: number, updates: Partial<Metric>): void {
+  const db = getDatabase();
+  const fields: string[] = [];
+  const values: any[] = [];
+
+  if (updates.name !== undefined) {
+    fields.push('name = ?');
+    values.push(updates.name);
+  }
+  if (updates.description !== undefined) {
+    fields.push('description = ?');
+    values.push(updates.description);
+  }
+  if (updates.category !== undefined) {
+    fields.push('category = ?');
+    values.push(updates.category);
+  }
+  if (updates.unit !== undefined) {
+    fields.push('unit = ?');
+    values.push(updates.unit);
+  }
+  if (updates.metric_type !== undefined) {
+    fields.push('metric_type = ?');
+    values.push(updates.metric_type);
+  }
+  if (updates.target_value !== undefined) {
+    fields.push('target_value = ?');
+    values.push(updates.target_value);
+  }
+  if (updates.target_direction !== undefined) {
+    fields.push('target_direction = ?');
+    values.push(updates.target_direction);
+  }
+  if (updates.color !== undefined) {
+    fields.push('color = ?');
+    values.push(updates.color);
+  }
+  if (updates.icon !== undefined) {
+    fields.push('icon = ?');
+    values.push(updates.icon);
+  }
+  if (updates.is_active !== undefined) {
+    fields.push('is_active = ?');
+    values.push(updates.is_active);
+  }
+  if (updates.display_order !== undefined) {
+    fields.push('display_order = ?');
+    values.push(updates.display_order);
+  }
+
+  fields.push('updated_at = CURRENT_TIMESTAMP');
+  values.push(id);
+
+  const stmt = db.prepare(`UPDATE metrics SET ${fields.join(', ')} WHERE id = ?`);
+  stmt.run(...values);
+}
+
+export function deleteMetric(id: number): void {
+  const db = getDatabase();
+  const stmt = db.prepare('DELETE FROM metrics WHERE id = ?');
+  stmt.run(id);
+}
+
+// ===== METRIC DATA POINT OPERATIONS =====
+
+export function createMetricDataPoint(dataPoint: MetricDataPoint): number {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    INSERT INTO metric_data_points (metric_id, value, recorded_at, notes)
+    VALUES (?, ?, ?, ?)
+  `);
+  const result = stmt.run(
+    dataPoint.metric_id,
+    dataPoint.value,
+    dataPoint.recorded_at || new Date().toISOString(),
+    dataPoint.notes || null
+  );
+  return result.lastInsertRowid as number;
+}
+
+export function getMetricDataPoints(metricId: number, limit?: number): MetricDataPoint[] {
+  const db = getDatabase();
+  const sql = limit
+    ? 'SELECT * FROM metric_data_points WHERE metric_id = ? ORDER BY recorded_at DESC LIMIT ?'
+    : 'SELECT * FROM metric_data_points WHERE metric_id = ? ORDER BY recorded_at DESC';
+
+  const stmt = db.prepare(sql);
+  return limit ? (stmt.all(metricId, limit) as MetricDataPoint[]) : (stmt.all(metricId) as MetricDataPoint[]);
+}
+
+export function getMetricDataPointsByDateRange(
+  metricId: number,
+  startDate: string,
+  endDate: string
+): MetricDataPoint[] {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    SELECT * FROM metric_data_points
+    WHERE metric_id = ? AND recorded_at >= ? AND recorded_at <= ?
+    ORDER BY recorded_at ASC
+  `);
+  return stmt.all(metricId, startDate, endDate) as MetricDataPoint[];
+}
+
+export function getLatestMetricValue(metricId: number): MetricDataPoint | null {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    SELECT * FROM metric_data_points
+    WHERE metric_id = ?
+    ORDER BY recorded_at DESC
+    LIMIT 1
+  `);
+  return stmt.get(metricId) as MetricDataPoint | null;
+}
+
+export function updateMetricDataPoint(id: number, updates: Partial<MetricDataPoint>): void {
+  const db = getDatabase();
+  const fields: string[] = [];
+  const values: any[] = [];
+
+  if (updates.value !== undefined) {
+    fields.push('value = ?');
+    values.push(updates.value);
+  }
+  if (updates.recorded_at !== undefined) {
+    fields.push('recorded_at = ?');
+    values.push(updates.recorded_at);
+  }
+  if (updates.notes !== undefined) {
+    fields.push('notes = ?');
+    values.push(updates.notes);
+  }
+
+  if (fields.length === 0) {
+    throw new Error('No fields to update');
+  }
+
+  values.push(id);
+
+  const stmt = db.prepare(`UPDATE metric_data_points SET ${fields.join(', ')} WHERE id = ?`);
+  stmt.run(...values);
+}
+
+export function deleteMetricDataPoint(id: number): void {
+  const db = getDatabase();
+  const stmt = db.prepare('DELETE FROM metric_data_points WHERE id = ?');
+  stmt.run(id);
+}
+
+// ===== METRIC GOAL OPERATIONS =====
+
+export function createMetricGoal(goal: MetricGoal): number {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    INSERT INTO metric_goals (metric_id, target_value, target_date, description, status)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  const result = stmt.run(
+    goal.metric_id,
+    goal.target_value,
+    goal.target_date,
+    goal.description || null,
+    goal.status || 'active'
+  );
+  return result.lastInsertRowid as number;
+}
+
+export function getMetricGoalsByMetric(metricId: number): MetricGoal[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM metric_goals WHERE metric_id = ? ORDER BY target_date ASC');
+  return stmt.all(metricId) as MetricGoal[];
+}
+
+export function getActiveMetricGoals(): MetricGoal[] {
+  const db = getDatabase();
+  const stmt = db.prepare('SELECT * FROM metric_goals WHERE status = ? ORDER BY target_date ASC');
+  return stmt.all('active') as MetricGoal[];
+}
+
+export function updateMetricGoal(id: number, updates: Partial<MetricGoal>): void {
+  const db = getDatabase();
+  const fields: string[] = [];
+  const values: any[] = [];
+
+  if (updates.target_value !== undefined) {
+    fields.push('target_value = ?');
+    values.push(updates.target_value);
+  }
+  if (updates.target_date !== undefined) {
+    fields.push('target_date = ?');
+    values.push(updates.target_date);
+  }
+  if (updates.description !== undefined) {
+    fields.push('description = ?');
+    values.push(updates.description);
+  }
+  if (updates.status !== undefined) {
+    fields.push('status = ?');
+    values.push(updates.status);
+  }
+  if (updates.achieved_at !== undefined) {
+    fields.push('achieved_at = ?');
+    values.push(updates.achieved_at);
+  }
+
+  fields.push('updated_at = CURRENT_TIMESTAMP');
+  values.push(id);
+
+  const stmt = db.prepare(`UPDATE metric_goals SET ${fields.join(', ')} WHERE id = ?`);
+  stmt.run(...values);
+}
+
+export function deleteMetricGoal(id: number): void {
+  const db = getDatabase();
+  const stmt = db.prepare('DELETE FROM metric_goals WHERE id = ?');
+  stmt.run(id);
+}
+
+
+// ===== DATA MANAGEMENT =====
+
+export function clearMetricData(): void {
+  const db = getDatabase();
+  clearAllMetricData(db);
+}
+
+export function clearTodoData(): void {
+  const db = getDatabase();
+  clearAllTodoData(db);
 }

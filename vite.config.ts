@@ -5,6 +5,7 @@ import renderer from 'vite-plugin-electron-renderer';
 import { resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
+import { copyFileSync, mkdirSync, existsSync } from 'fs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -35,17 +36,39 @@ export default defineConfig({
             },
             emptyOutDir: false
           }
-        }
-      },
-      {
-        entry: resolve(__dirname, 'src/main/preload.cjs'),
+        },
         onstart(args) {
-          // Just copy the preload.cjs file as-is (no compilation needed)
+          // Copy preload script without transformation
+          const preloadSrc = resolve(__dirname, 'src/main/preload.cjs');
+          const preloadDest = resolve(__dirname, 'dist-electron/preload.cjs');
+          const destDir = resolve(__dirname, 'dist-electron');
+
+          if (!existsSync(destDir)) {
+            mkdirSync(destDir, { recursive: true });
+          }
+          copyFileSync(preloadSrc, preloadDest);
+          console.log('✓ Preload script copied');
+
           args.reload();
         }
       }
     ]),
-    renderer()
+    renderer(),
+    // Custom plugin to ensure preload is copied before build
+    {
+      name: 'copy-preload',
+      buildStart() {
+        const preloadSrc = resolve(__dirname, 'src/main/preload.cjs');
+        const preloadDest = resolve(__dirname, 'dist-electron/preload.cjs');
+        const destDir = resolve(__dirname, 'dist-electron');
+
+        if (!existsSync(destDir)) {
+          mkdirSync(destDir, { recursive: true });
+        }
+        copyFileSync(preloadSrc, preloadDest);
+        console.log('✓ Preload script copied (buildStart)');
+      }
+    }
   ],
   root: 'src/renderer',
   base: './',

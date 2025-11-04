@@ -1,16 +1,32 @@
 export interface ElectronAPI {
   claude: {
     query: (prompt: string, todoContext?: any) => Promise<string>;
+    executeTool: (toolName: string, toolInput: any) => Promise<any>;
     saveApiKey: (apiKey: string) => Promise<void>;
     hasApiKey: () => Promise<boolean>;
     removeApiKey: () => Promise<void>;
   };
   notifications: {
-    show: (title: string, body: string) => Promise<void>;
+    show: (options: {
+      title: string;
+      body: string;
+      silent?: boolean;
+      urgency?: string;
+    }) => Promise<void>;
+    requestPermission: () => Promise<string>;
+    getSettings: () => Promise<{
+      enabled: boolean;
+      sound: boolean;
+      urgency: string;
+    }>;
+    saveSettings: (settings: {
+      enabled: boolean;
+      sound: boolean;
+      urgency: string;
+    }) => Promise<void>;
   };
   window: {
     openSettings: () => Promise<void>;
-    openChat: () => Promise<void>;
     openPopup: () => Promise<void>;
     closePopup: () => Promise<void>;
     minimize: () => Promise<void>;
@@ -27,6 +43,6 @@ export interface ElectronAPI {
 
 declare global {
   interface Window {
-    electronAPI: ElectronAPI;
+    electronAPI?: ElectronAPI;
   }
 }

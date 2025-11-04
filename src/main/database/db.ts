@@ -96,6 +96,185 @@ INSERT OR IGNORE INTO categories (id, name, color, icon) VALUES
 INSERT OR IGNORE INTO notification_rules (category_id, notification_type, trigger_type, trigger_value) VALUES
   (3, 'desktop', 'due_date', '{"minutes_before": 30}'),
   (3, 'popup', 'due_date', '{"minutes_before": 5}');
+
+-- ============================================================
+-- GOAL HIERARCHY & LIFE PLANNING SYSTEM
+-- ============================================================
+
+-- 5-Year Visions: High-level life vision statements
+CREATE TABLE IF NOT EXISTS visions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  description TEXT,
+  target_year INTEGER NOT NULL,
+  category TEXT CHECK(category IN ('career', 'financial', 'health', 'relationships', 'personal', 'other')) DEFAULT 'other',
+  status TEXT CHECK(status IN ('active', 'achieved', 'abandoned', 'on_hold')) DEFAULT 'active',
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  achieved_at DATETIME
+);
+
+-- Annual Goals: Yearly goals that support visions
+CREATE TABLE IF NOT EXISTS annual_goals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  vision_id INTEGER,
+  title TEXT NOT NULL,
+  description TEXT,
+  target_year INTEGER NOT NULL,
+  category TEXT CHECK(category IN ('career', 'financial', 'health', 'relationships', 'personal', 'other')) DEFAULT 'other',
+  status TEXT CHECK(status IN ('not_started', 'in_progress', 'achieved', 'abandoned', 'on_hold')) DEFAULT 'not_started',
+  progress_percentage INTEGER DEFAULT 0 CHECK(progress_percentage >= 0 AND progress_percentage <= 100),
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  achieved_at DATETIME,
+  FOREIGN KEY (vision_id) REFERENCES visions(id) ON DELETE SET NULL
+);
+
+-- Quarterly OKRs: Objectives and Key Results for quarters
+CREATE TABLE IF NOT EXISTS quarterly_okrs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  annual_goal_id INTEGER,
+  title TEXT NOT NULL,
+  description TEXT,
+  year INTEGER NOT NULL,
+  quarter INTEGER NOT NULL CHECK(quarter IN (1, 2, 3, 4)),
+  category TEXT CHECK(category IN ('career', 'financial', 'health', 'relationships', 'personal', 'other')) DEFAULT 'other',
+  status TEXT CHECK(status IN ('not_started', 'in_progress', 'achieved', 'abandoned', 'on_hold')) DEFAULT 'not_started',
+  progress_percentage INTEGER DEFAULT 0 CHECK(progress_percentage >= 0 AND progress_percentage <= 100),
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  achieved_at DATETIME,
+  FOREIGN KEY (annual_goal_id) REFERENCES annual_goals(id) ON DELETE SET NULL
+);
+
+-- Key Results: Measurable results for OKRs
+CREATE TABLE IF NOT EXISTS key_results (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  okr_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT,
+  target_value REAL,
+  current_value REAL DEFAULT 0,
+  unit TEXT,
+  status TEXT CHECK(status IN ('not_started', 'in_progress', 'achieved', 'abandoned')) DEFAULT 'not_started',
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  achieved_at DATETIME,
+  FOREIGN KEY (okr_id) REFERENCES quarterly_okrs(id) ON DELETE CASCADE
+);
+
+-- Goal Links: Connect goals/OKRs to daily todos
+CREATE TABLE IF NOT EXISTS goal_links (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  todo_id INTEGER NOT NULL,
+  vision_id INTEGER,
+  annual_goal_id INTEGER,
+  okr_id INTEGER,
+  key_result_id INTEGER,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (todo_id) REFERENCES todos(id) ON DELETE CASCADE,
+  FOREIGN KEY (vision_id) REFERENCES visions(id) ON DELETE CASCADE,
+  FOREIGN KEY (annual_goal_id) REFERENCES annual_goals(id) ON DELETE CASCADE,
+  FOREIGN KEY (okr_id) REFERENCES quarterly_okrs(id) ON DELETE CASCADE,
+  FOREIGN KEY (key_result_id) REFERENCES key_results(id) ON DELETE CASCADE,
+  CHECK (vision_id IS NOT NULL OR annual_goal_id IS NOT NULL OR okr_id IS NOT NULL OR key_result_id IS NOT NULL)
+);
+
+-- ============================================================
+-- METRICS TRACKING SYSTEM
+-- ============================================================
+
+-- Metrics: Definitions of trackable metrics
+CREATE TABLE IF NOT EXISTS metrics (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  description TEXT,
+  category TEXT CHECK(category IN ('health', 'financial', 'productivity', 'habit', 'custom')) DEFAULT 'custom',
+  unit TEXT,
+  metric_type TEXT CHECK(metric_type IN ('number', 'currency', 'duration', 'percentage', 'boolean')) DEFAULT 'number',
+  target_value REAL,
+  target_direction TEXT CHECK(target_direction IN ('increase', 'decrease', 'maintain')) DEFAULT 'increase',
+  color TEXT DEFAULT '#1890ff',
+  icon TEXT,
+  is_active BOOLEAN DEFAULT 1,
+  display_order INTEGER DEFAULT 0,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Metric Data Points: Time-series data for metrics
+CREATE TABLE IF NOT EXISTS metric_data_points (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  metric_id INTEGER NOT NULL,
+  value REAL NOT NULL,
+  recorded_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  notes TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (metric_id) REFERENCES metrics(id) ON DELETE CASCADE
+);
+
+-- Metric Goals: Time-bound goals for metrics
+CREATE TABLE IF NOT EXISTS metric_goals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  metric_id INTEGER NOT NULL,
+  target_value REAL NOT NULL,
+  target_date DATE NOT NULL,
+  description TEXT,
+  status TEXT CHECK(status IN ('active', 'achieved', 'missed', 'abandoned')) DEFAULT 'active',
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  achieved_at DATETIME,
+  FOREIGN KEY (metric_id) REFERENCES metrics(id) ON DELETE CASCADE
+);
+
+-- ============================================================
+-- INDEXES FOR NEW TABLES
+-- ============================================================
+
+CREATE INDEX IF NOT EXISTS idx_visions_status ON visions(status);
+CREATE INDEX IF NOT EXISTS idx_visions_category ON visions(category);
+CREATE INDEX IF NOT EXISTS idx_visions_target_year ON visions(target_year);
+
+CREATE INDEX IF NOT EXISTS idx_annual_goals_vision ON annual_goals(vision_id);
+CREATE INDEX IF NOT EXISTS idx_annual_goals_status ON annual_goals(status);
+CREATE INDEX IF NOT EXISTS idx_annual_goals_year ON annual_goals(target_year);
+
+CREATE INDEX IF NOT EXISTS idx_okrs_annual_goal ON quarterly_okrs(annual_goal_id);
+CREATE INDEX IF NOT EXISTS idx_okrs_status ON quarterly_okrs(status);
+CREATE INDEX IF NOT EXISTS idx_okrs_quarter ON quarterly_okrs(year, quarter);
+
+CREATE INDEX IF NOT EXISTS idx_key_results_okr ON key_results(okr_id);
+CREATE INDEX IF NOT EXISTS idx_key_results_status ON key_results(status);
+
+CREATE INDEX IF NOT EXISTS idx_goal_links_todo ON goal_links(todo_id);
+CREATE INDEX IF NOT EXISTS idx_goal_links_vision ON goal_links(vision_id);
+CREATE INDEX IF NOT EXISTS idx_goal_links_annual_goal ON goal_links(annual_goal_id);
+CREATE INDEX IF NOT EXISTS idx_goal_links_okr ON goal_links(okr_id);
+CREATE INDEX IF NOT EXISTS idx_goal_links_key_result ON goal_links(key_result_id);
+
+CREATE INDEX IF NOT EXISTS idx_metrics_category ON metrics(category);
+CREATE INDEX IF NOT EXISTS idx_metrics_active ON metrics(is_active);
+CREATE INDEX IF NOT EXISTS idx_metrics_display_order ON metrics(display_order);
+
+CREATE INDEX IF NOT EXISTS idx_metric_data_metric ON metric_data_points(metric_id);
+CREATE INDEX IF NOT EXISTS idx_metric_data_recorded ON metric_data_points(recorded_at);
+CREATE INDEX IF NOT EXISTS idx_metric_data_metric_date ON metric_data_points(metric_id, recorded_at);
+
+CREATE INDEX IF NOT EXISTS idx_metric_goals_metric ON metric_goals(metric_id);
+CREATE INDEX IF NOT EXISTS idx_metric_goals_status ON metric_goals(status);
+CREATE INDEX IF NOT EXISTS idx_metric_goals_target_date ON metric_goals(target_date);
+
+-- ============================================================
+-- DEFAULT DATA FOR NEW TABLES
+-- ============================================================
+
+-- Default metrics (no data points in production)
+INSERT OR IGNORE INTO metrics (id, name, description, category, unit, metric_type, target_direction, color, icon) VALUES
+  (1, 'Weight', 'Body weight tracking', 'health', 'kg', 'number', 'decrease', '#52c41a', '⚖️'),
+  (2, 'Exercise Minutes', 'Daily exercise duration', 'health', 'minutes', 'duration', 'increase', '#1890ff', '🏃'),
+  (3, 'Net Worth', 'Total assets minus liabilities', 'financial', 'USD', 'currency', 'increase', '#722ed1', '💰'),
+  (4, 'Monthly Savings', 'Amount saved per month', 'financial', 'USD', 'currency', 'increase', '#13c2c2', '💵'),
+  (5, 'Tasks Completed', 'Daily task completion count', 'productivity', 'count', 'number', 'increase', '#faad14', '✅');
 `;
 
 const MIGRATIONS = `
@@ -110,6 +289,75 @@ CREATE TABLE IF NOT EXISTS _migration_log (
 -- Add plate columns if they don't exist
 -- SQLite doesn't support conditional ALTER TABLE, so we'll handle this in code
 `;
+
+export function seedSampleData(database: DatabaseSync): void {
+  console.log('Seeding sample metric data points for development...');
+
+  const sampleData = `
+    -- Insert sample metric data points to demonstrate trends
+    INSERT OR IGNORE INTO metric_data_points (metric_id, value, recorded_at, notes) VALUES
+      -- Weight data (showing downward trend - goal is to decrease)
+      (1, 85.5, datetime('now', '-14 days'), 'Starting weight'),
+      (1, 85.2, datetime('now', '-12 days'), null),
+      (1, 84.8, datetime('now', '-10 days'), 'Good progress'),
+      (1, 84.5, datetime('now', '-8 days'), null),
+      (1, 84.3, datetime('now', '-6 days'), null),
+      (1, 84.0, datetime('now', '-4 days'), 'Halfway to goal'),
+      (1, 83.8, datetime('now', '-2 days'), null),
+      (1, 83.5, datetime('now'), 'Current weight'),
+
+      -- Exercise Minutes (showing upward trend - goal is to increase)
+      (2, 20, datetime('now', '-14 days'), 'Starting routine'),
+      (2, 25, datetime('now', '-12 days'), null),
+      (2, 30, datetime('now', '-10 days'), 'Building consistency'),
+      (2, 35, datetime('now', '-8 days'), null),
+      (2, 40, datetime('now', '-6 days'), null),
+      (2, 45, datetime('now', '-4 days'), 'Feeling stronger'),
+      (2, 50, datetime('now', '-2 days'), null),
+      (2, 55, datetime('now'), 'New personal record'),
+
+      -- Net Worth (showing upward trend)
+      (3, 45000, datetime('now', '-90 days'), 'Q1 2024'),
+      (3, 48000, datetime('now', '-60 days'), 'Q2 2024'),
+      (3, 51000, datetime('now', '-30 days'), 'Q3 2024'),
+      (3, 54000, datetime('now'), 'Current net worth'),
+
+      -- Monthly Savings (variable trend)
+      (4, 800, datetime('now', '-150 days'), 'January'),
+      (4, 1200, datetime('now', '-120 days'), 'February'),
+      (4, 950, datetime('now', '-90 days'), 'March'),
+      (4, 1100, datetime('now', '-60 days'), 'April'),
+      (4, 1300, datetime('now', '-30 days'), 'May'),
+      (4, 1400, datetime('now'), 'June - best month'),
+
+      -- Tasks Completed (showing upward trend)
+      (5, 8, datetime('now', '-14 days'), 'Week 1'),
+      (5, 10, datetime('now', '-12 days'), null),
+      (5, 12, datetime('now', '-10 days'), 'Improving'),
+      (5, 14, datetime('now', '-8 days'), null),
+      (5, 15, datetime('now', '-6 days'), null),
+      (5, 17, datetime('now', '-4 days'), 'Great productivity'),
+      (5, 18, datetime('now', '-2 days'), null),
+      (5, 20, datetime('now'), 'All-time high');
+  `;
+
+  database.exec(sampleData);
+  console.log('Sample data seeded successfully');
+}
+
+export function clearAllMetricData(database: DatabaseSync): void {
+  console.log('Clearing all metric data...');
+  database.exec('DELETE FROM metric_data_points;');
+  database.exec('DELETE FROM metric_goals;');
+  console.log('Metric data cleared');
+}
+
+export function clearAllTodoData(database: DatabaseSync): void {
+  console.log('Clearing all todo data...');
+  database.exec('DELETE FROM todos;');
+  database.exec('DELETE FROM todo_closure;');
+  console.log('Todo data cleared');
+}
 
 export function initDatabase(): DatabaseSync {
   if (db) return db;
@@ -134,6 +382,14 @@ export function initDatabase(): DatabaseSync {
 
   // Apply Today's Plate migration
   applyPlatemigration(db);
+
+  // Seed sample data ONLY in development (when app is not packaged)
+  if (!app.isPackaged) {
+    console.log('Development mode detected - seeding sample data');
+    seedSampleData(db);
+  } else {
+    console.log('Production mode - skipping sample data');
+  }
 
   console.log('Database initialized successfully');
 

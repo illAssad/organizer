@@ -28,10 +28,48 @@ export interface Category {
   icon?: string;
 }
 
+export interface Metric {
+  id?: number;
+  name: string;
+  description?: string;
+  category?: 'health' | 'financial' | 'productivity' | 'habit' | 'custom';
+  unit?: string;
+  metric_type?: 'number' | 'currency' | 'duration' | 'percentage' | 'boolean';
+  target_value?: number;
+  target_direction?: 'increase' | 'decrease' | 'maintain';
+  color?: string;
+  icon?: string;
+  is_active?: number;
+  display_order?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface MetricDataPoint {
+  id?: number;
+  metric_id: number;
+  value: number;
+  recorded_at?: string;
+  notes?: string;
+  created_at?: string;
+}
+
+export interface MetricGoal {
+  id?: number;
+  metric_id: number;
+  target_value: number;
+  target_date: string;
+  description?: string;
+  status?: 'active' | 'achieved' | 'missed' | 'abandoned';
+  created_at?: string;
+  updated_at?: string;
+  achieved_at?: string;
+}
+
 export const todoApi = createApi({
   reducerPath: 'todoApi',
   baseQuery: fetchBaseQuery({ baseUrl: API_BASE }),
-  tagTypes: ['Todos', 'Categories', 'Plate'],
+  tagTypes: ['Todos', 'Categories', 'Plate', 'Metrics', 'MetricData', 'MetricGoals'],
   endpoints: (builder) => ({
     // Todo endpoints
     getTodoTree: builder.query<Todo[], void>({
@@ -155,6 +193,131 @@ export const todoApi = createApi({
       }),
       invalidatesTags: ['Plate', 'Todos'],
     }),
+
+    // Metric endpoints
+    getMetrics: builder.query<Metric[], void>({
+      query: () => '/metrics',
+      providesTags: ['Metrics'],
+    }),
+    getActiveMetrics: builder.query<Metric[], void>({
+      query: () => '/metrics/active',
+      providesTags: ['Metrics'],
+    }),
+    getMetric: builder.query<Metric, number>({
+      query: (id) => `/metrics/${id}`,
+      providesTags: (_result, _error, id) => [{ type: 'Metrics', id }],
+    }),
+    createMetric: builder.mutation<Metric, Partial<Metric>>({
+      query: (metric) => ({
+        url: '/metrics',
+        method: 'POST',
+        body: metric,
+      }),
+      invalidatesTags: ['Metrics'],
+    }),
+    updateMetric: builder.mutation<Metric, { id: number; updates: Partial<Metric> }>({
+      query: ({ id, updates }) => ({
+        url: `/metrics/${id}`,
+        method: 'PUT',
+        body: updates,
+      }),
+      invalidatesTags: ['Metrics'],
+    }),
+    deleteMetric: builder.mutation<void, number>({
+      query: (id) => ({
+        url: `/metrics/${id}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: ['Metrics', 'MetricData'],
+    }),
+
+    // Metric data point endpoints
+    getMetricDataPoints: builder.query<MetricDataPoint[], { metricId: number; limit?: number }>({
+      query: ({ metricId, limit }) => ({
+        url: `/metric-data-points/metric/${metricId}`,
+        params: limit ? { limit } : {},
+      }),
+      providesTags: (_result, _error, { metricId }) => [{ type: 'MetricData', id: metricId }],
+    }),
+    getMetricDataPointsByRange: builder.query<MetricDataPoint[], { metricId: number; start: string; end: string }>({
+      query: ({ metricId, start, end }) => ({
+        url: `/metric-data-points/metric/${metricId}/range`,
+        params: { start, end },
+      }),
+      providesTags: (_result, _error, { metricId }) => [{ type: 'MetricData', id: metricId }],
+    }),
+    getLatestMetricValue: builder.query<MetricDataPoint, number>({
+      query: (metricId) => `/metric-data-points/metric/${metricId}/latest`,
+      providesTags: (_result, _error, metricId) => [{ type: 'MetricData', id: metricId }],
+    }),
+    createMetricDataPoint: builder.mutation<MetricDataPoint, Partial<MetricDataPoint>>({
+      query: (dataPoint) => ({
+        url: '/metric-data-points',
+        method: 'POST',
+        body: dataPoint,
+      }),
+      invalidatesTags: (_result, _error, dataPoint) => [
+        { type: 'MetricData', id: dataPoint.metric_id },
+      ],
+    }),
+    updateMetricDataPoint: builder.mutation<void, { id: number; updates: Partial<MetricDataPoint> }>({
+      query: ({ id, updates }) => ({
+        url: `/metric-data-points/${id}`,
+        method: 'PUT',
+        body: updates,
+      }),
+      invalidatesTags: (_result, _error, { updates }) => [
+        { type: 'MetricData', id: updates.metric_id },
+      ],
+    }),
+    deleteMetricDataPoint: builder.mutation<void, { id: number; metricId: number }>({
+      query: ({ id }) => ({
+        url: `/metric-data-points/${id}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: (_result, _error, { metricId }) => [
+        { type: 'MetricData', id: metricId },
+      ],
+    }),
+
+    // Metric goal endpoints
+    getMetricGoals: builder.query<MetricGoal[], number>({
+      query: (metricId) => `/metric-goals/metric/${metricId}`,
+      providesTags: (_result, _error, metricId) => [{ type: 'MetricGoals', id: metricId }],
+    }),
+    getActiveMetricGoals: builder.query<MetricGoal[], void>({
+      query: () => '/metric-goals/active',
+      providesTags: ['MetricGoals'],
+    }),
+    createMetricGoal: builder.mutation<MetricGoal, Partial<MetricGoal>>({
+      query: (goal) => ({
+        url: '/metric-goals',
+        method: 'POST',
+        body: goal,
+      }),
+      invalidatesTags: (_result, _error, goal) => [
+        { type: 'MetricGoals', id: goal.metric_id },
+      ],
+    }),
+    updateMetricGoal: builder.mutation<void, { id: number; updates: Partial<MetricGoal> }>({
+      query: ({ id, updates }) => ({
+        url: `/metric-goals/${id}`,
+        method: 'PUT',
+        body: updates,
+      }),
+      invalidatesTags: (_result, _error, { updates }) => [
+        { type: 'MetricGoals', id: updates.metric_id },
+      ],
+    }),
+    deleteMetricGoal: builder.mutation<void, { id: number; metricId: number }>({
+      query: ({ id }) => ({
+        url: `/metric-goals/${id}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: (_result, _error, { metricId }) => [
+        { type: 'MetricGoals', id: metricId },
+      ],
+    }),
   }),
 });
 
@@ -173,4 +336,21 @@ export const {
   useRemoveFromPlateMutation,
   useReorderPlateMutation,
   useClearPlateMutation,
+  useGetMetricsQuery,
+  useGetActiveMetricsQuery,
+  useGetMetricQuery,
+  useCreateMetricMutation,
+  useUpdateMetricMutation,
+  useDeleteMetricMutation,
+  useGetMetricDataPointsQuery,
+  useGetMetricDataPointsByRangeQuery,
+  useGetLatestMetricValueQuery,
+  useCreateMetricDataPointMutation,
+  useUpdateMetricDataPointMutation,
+  useDeleteMetricDataPointMutation,
+  useGetMetricGoalsQuery,
+  useGetActiveMetricGoalsQuery,
+  useCreateMetricGoalMutation,
+  useUpdateMetricGoalMutation,
+  useDeleteMetricGoalMutation,
 } = todoApi;

@@ -16,7 +16,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Notifications
   notifications: {
-    show: (title, body) => ipcRenderer.invoke('notification:show', title, body)
+    show: (options) => ipcRenderer.invoke('notification:show', options),
+    requestPermission: () => ipcRenderer.invoke('notification:requestPermission'),
+    getSettings: () => ipcRenderer.invoke('notification:getSettings'),
+    saveSettings: (settings) => ipcRenderer.invoke('notification:saveSettings', settings)
   },
 
   // Window management

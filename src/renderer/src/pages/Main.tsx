@@ -20,7 +20,8 @@ import {
   CalendarOutlined,
   CheckCircleOutlined,
   InboxOutlined,
-  DragOutlined
+  DragOutlined,
+  LineChartOutlined
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -101,11 +102,7 @@ export default function Main() {
   }, []);
 
   const openSettings = () => {
-    if (!window.electronAPI) {
-      console.error('electronAPI is not available. Preload script may not be loaded.');
-      return;
-    }
-    window.electronAPI.window.openSettings();
+    navigate('/settings');
   };
 
   const handleCreateTodo = () => {
@@ -241,10 +238,17 @@ export default function Main() {
         }}
       >
       <Header className="app-header">
-        <Title level={3} style={{ color: 'white', margin: 0 }}>
+        <Title
+          level={3}
+          style={{ color: 'white', margin: 0, cursor: 'pointer' }}
+          onClick={() => navigate('/')}
+        >
           Sticky Todo App
         </Title>
         <Space>
+          <Button icon={<LineChartOutlined />} onClick={() => navigate('/metrics')}>
+            Metrics
+          </Button>
           <Button icon={<CheckCircleOutlined />} onClick={() => navigate('/completed')}>
             Completed
           </Button>

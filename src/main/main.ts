@@ -761,9 +761,45 @@ ipcMain.handle('claude:removeApiKey', async () => {
   queries.deleteSetting('claude_api_key');
 });
 
-// Notification handlers
-ipcMain.handle('notification:show', async (_event, title: string, body: string) => {
-  new Notification({ title, body }).show();
+// Notification handlers - DISABLED TEMPORARILY due to macOS crash
+// TODO: Re-implement using a safer approach without Electron Notification API
+ipcMain.handle('notification:show', async (_event, options: { title: string, body: string, silent?: boolean, urgency?: string }) => {
+  console.log('[Notifications] DISABLED - Would show notification:', options.title);
+  // Don't actually create notification to avoid crash
+  return;
+});
+
+ipcMain.handle('notification:requestPermission', async () => {
+  return 'granted';
+});
+
+ipcMain.handle('notification:getSettings', async () => {
+  try {
+    return {
+      enabled: queries.getSetting('notifications_enabled') !== 'false',
+      sound: queries.getSetting('notifications_sound') !== 'false',
+      urgency: queries.getSetting('notifications_urgency') || 'normal'
+    };
+  } catch (error) {
+    console.error('[Notifications] Error getting settings:', error);
+    return {
+      enabled: false,
+      sound: false,
+      urgency: 'normal'
+    };
+  }
+});
+
+ipcMain.handle('notification:saveSettings', async (_event, settings: { enabled: boolean, sound: boolean, urgency: string }) => {
+  try {
+    queries.setSetting('notifications_enabled', settings.enabled ? 'true' : 'false');
+    queries.setSetting('notifications_sound', settings.sound ? 'true' : 'false');
+    queries.setSetting('notifications_urgency', settings.urgency);
+    console.log('[Notifications] Settings saved (notifications disabled):', settings);
+  } catch (error) {
+    console.error('[Notifications] Error saving settings:', error);
+    throw error;
+  }
 });
 
 // Window handlers
