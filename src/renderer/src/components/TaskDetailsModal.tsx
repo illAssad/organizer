@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { Modal, Form, Input, Select, DatePicker, InputNumber, Button, Space, List, Tag, Typography, Divider, message } from 'antd';
-import { LinkOutlined, DeleteOutlined, CheckCircleOutlined, ClockCircleOutlined } from '@ant-design/icons';
+import React, { useState, useEffect, useRef } from 'react';
+import { Modal, Form, Input, Select, DatePicker, InputNumber, Button, Space, List, Tag, Typography, Divider, message, Tooltip, Card } from 'antd';
+import { LinkOutlined, DeleteOutlined, CheckCircleOutlined, ClockCircleOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { ReferenceAutocomplete } from './ReferenceAutocomplete';
 
 const { TextArea } = Input;
 const { Option } = Select;
@@ -46,6 +47,138 @@ interface TaskDetailsModalProps {
   onDelete: (id: number) => Promise<void>;
 }
 
+interface CrossReferenceRendererProps {
+  content: string;
+  onTodoClick: (id: string) => void;
+  onNoteClick: (id: string) => void;
+}
+
+function CrossReferenceRenderer({ content, onTodoClick, onNoteClick }: CrossReferenceRendererProps) {
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+
+  // Find all references:
+  // - @t123 or #123 for todos
+  // - @n:note-path for notes (with prefix)
+  // - @filename.txt for notes (without prefix, must have file extension)
+  const todoNumRegex = /@t(\d+)/g;
+  const todoHashRegex = /#(\d+)/g;
+  const noteWithPrefixRegex = /@n:([\w\-/.]+)/g;
+  const noteWithoutPrefixRegex = /@([\w\-/.]+\.\w+)/g; // Must have a file extension
+
+  const matches: Array<{ type: 'todo' | 'note'; id: string; index: number; length: number; displayText: string }> = [];
+
+  // Match all patterns and collect matches
+  let match;
+
+  // Match @t123 format
+  while ((match = todoNumRegex.exec(content)) !== null) {
+    matches.push({
+      type: 'todo',
+      id: match[1],
+      index: match.index,
+      length: match[0].length,
+      displayText: match[0]
+    });
+  }
+
+  // Match #123 format
+  while ((match = todoHashRegex.exec(content)) !== null) {
+    matches.push({
+      type: 'todo',
+      id: match[1],
+      index: match.index,
+      length: match[0].length,
+      displayText: match[0]
+    });
+  }
+
+  // Match @n:note-path format
+  while ((match = noteWithPrefixRegex.exec(content)) !== null) {
+    matches.push({
+      type: 'note',
+      id: match[1],
+      index: match.index,
+      length: match[0].length,
+      displayText: match[0]
+    });
+  }
+
+  // Match @filename.txt format (only if not already matched by other patterns)
+  while ((match = noteWithoutPrefixRegex.exec(content)) !== null) {
+    // Skip if this is part of @n: pattern (already matched)
+    const textBefore = content.substring(Math.max(0, match.index - 3), match.index);
+    if (!textBefore.endsWith('@n:') && !textBefore.endsWith('@t')) {
+      matches.push({
+        type: 'note',
+        id: match[1],
+        index: match.index,
+        length: match[0].length,
+        displayText: match[0]
+      });
+    }
+  }
+
+  // Sort by index and remove overlapping matches (prefer longer matches)
+  matches.sort((a, b) => {
+    if (a.index !== b.index) return a.index - b.index;
+    return b.length - a.length;
+  });
+
+  // Remove overlapping matches
+  const filteredMatches = [];
+  for (const m of matches) {
+    const overlaps = filteredMatches.some(existing =>
+      (m.index >= existing.index && m.index < existing.index + existing.length) ||
+      (existing.index >= m.index && existing.index < m.index + m.length)
+    );
+    if (!overlaps) {
+      filteredMatches.push(m);
+    }
+  }
+
+  // Build the text with clickable links
+  filteredMatches.forEach((m, i) => {
+    // Add text before this match
+    if (m.index > lastIndex) {
+      parts.push(content.substring(lastIndex, m.index));
+    }
+
+    // Add the clickable link
+    parts.push(
+      <a
+        key={`ref-${i}`}
+        href="#"
+        onClick={(e) => {
+          e.preventDefault();
+          if (m.type === 'todo') {
+            onTodoClick(m.id);
+          } else {
+            onNoteClick(m.id);
+          }
+        }}
+        style={{
+          color: m.type === 'todo' ? '#1890ff' : '#52c41a',
+          textDecoration: 'underline',
+          cursor: 'pointer',
+          fontWeight: 500
+        }}
+      >
+        {m.displayText}
+      </a>
+    );
+
+    lastIndex = m.index + m.length;
+  });
+
+  // Add remaining text
+  if (lastIndex < content.length) {
+    parts.push(content.substring(lastIndex));
+  }
+
+  return <>{parts}</>;
+}
+
 const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   visible,
   todo,
@@ -61,6 +194,22 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   const [availableTodos, setAvailableTodos] = useState<Todo[]>([]);
   const [selectedDependency, setSelectedDependency] = useState<number | null>(null);
   const [pendingDependencies, setPendingDependencies] = useState<number[]>([]); // For new tasks
+  const [autocompleteState, setAutocompleteState] = useState<{
+    visible: boolean;
+    type: 'todo' | 'note' | null;
+    query: string;
+    position: { top: number; left: number };
+  }>({
+    visible: false,
+    type: null,
+    query: '',
+    position: { top: 0, left: 0 }
+  });
+  const [detailsValue, setDetailsValue] = useState('');
+  const detailsTextAreaRef = useRef<any>(null);
+  const [referencedNote, setReferencedNote] = useState<{ id: string; title: string; content: string } | null>(null);
+  const [referencedTodo, setReferencedTodo] = useState<Todo | null>(null);
+  const [referenceModalVisible, setReferenceModalVisible] = useState<'note' | 'todo' | null>(null);
 
   useEffect(() => {
     if (todo && visible) {
@@ -83,6 +232,9 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
           due_date: null,
         });
 
+        // Initialize detailsValue for new task
+        setDetailsValue('');
+
         // Reset pending dependencies for new task
         setPendingDependencies([]);
       } else {
@@ -96,6 +248,9 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
           priority: todo.priority,
           due_date: todo.due_date ? dayjs(todo.due_date) : null,
         });
+
+        // Initialize detailsValue for existing task
+        setDetailsValue(todo.details || '');
       }
     }
   }, [todo, visible, form]);
@@ -302,6 +457,127 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     }
   };
 
+  const handleDetailsChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const value = e.target.value;
+    setDetailsValue(value);
+    form.setFieldValue('details', value);
+
+    // Check for @t or @n: at cursor position
+    const cursorPos = e.target.selectionStart;
+    const textBeforeCursor = value.substring(0, cursorPos);
+
+    // Match @t123 or @n:note-path
+    const todoMatch = textBeforeCursor.match(/@t(\d*)$/);
+    const noteMatch = textBeforeCursor.match(/@n:([\w-/.]*)$/);
+
+    if (todoMatch) {
+      const rect = e.target.getBoundingClientRect();
+      setAutocompleteState({
+        visible: true,
+        type: 'todo',
+        query: todoMatch[1],
+        position: {
+          top: rect.top + rect.height,
+          left: rect.left
+        }
+      });
+    } else if (noteMatch) {
+      const rect = e.target.getBoundingClientRect();
+      setAutocompleteState({
+        visible: true,
+        type: 'note',
+        query: noteMatch[1],
+        position: {
+          top: rect.top + rect.height,
+          left: rect.left
+        }
+      });
+    } else {
+      setAutocompleteState(prev => ({ ...prev, visible: false }));
+    }
+  };
+
+  const handleAutocompleteSelect = (reference: string) => {
+    // Insert reference at cursor position
+    const textarea = detailsTextAreaRef.current?.resizableTextArea?.textArea;
+    if (textarea) {
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+
+      // Find the start of the current reference pattern
+      const textBefore = detailsValue.substring(0, start);
+      const matchStart = autocompleteState.type === 'todo'
+        ? textBefore.lastIndexOf('@t')
+        : textBefore.lastIndexOf('@n:');
+
+      const newContent =
+        detailsValue.substring(0, matchStart) +
+        reference +
+        ' ' +
+        detailsValue.substring(end);
+
+      setDetailsValue(newContent);
+      form.setFieldValue('details', newContent);
+      setAutocompleteState(prev => ({ ...prev, visible: false }));
+
+      // Set cursor after inserted reference
+      setTimeout(() => {
+        const newPos = matchStart + reference.length + 1;
+        textarea.selectionStart = textarea.selectionEnd = newPos;
+        textarea.focus();
+      }, 0);
+    }
+  };
+
+  const handleTodoClick = async (id: string) => {
+    try {
+      const response = await fetch(`http://localhost:3456/api/todos/${id}`);
+      if (!response.ok) {
+        message.error(`Task #${id} not found`);
+        return;
+      }
+      const todoData = await response.json();
+      setReferencedTodo(todoData);
+      setReferenceModalVisible('todo');
+    } catch (error) {
+      console.error('Failed to fetch referenced todo:', error);
+      message.error('Failed to load referenced task');
+    }
+  };
+
+  const handleNoteClick = async (id: string) => {
+    try {
+      console.log('TaskDetailsModal: Fetching note with ID:', id);
+      const url = `http://localhost:3456/api/notes/${encodeURIComponent(id)}`;
+      console.log('TaskDetailsModal: Fetch URL:', url);
+
+      const response = await fetch(url);
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('TaskDetailsModal: Note fetch failed:', response.status, errorText);
+        message.error({
+          content: (
+            <div>
+              <div>Note "{id}" not found</div>
+              <div style={{ fontSize: '12px', marginTop: '4px', opacity: 0.8 }}>
+                Tip: Use @n: with autocomplete to get the correct note ID
+              </div>
+            </div>
+          ),
+          duration: 5
+        });
+        return;
+      }
+      const noteData = await response.json();
+      console.log('TaskDetailsModal: Note loaded:', noteData.title);
+      setReferencedNote(noteData);
+      setReferenceModalVisible('note');
+    } catch (error) {
+      console.error('TaskDetailsModal: Failed to fetch referenced note:', error);
+      message.error('Failed to load referenced note');
+    }
+  };
+
   return (
     <Modal
       title="Task Details"
@@ -342,13 +618,55 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
         <Form.Item
           name="details"
-          label="Details"
+          label={
+            <Space size={8}>
+              <span>Details</span>
+              <Tooltip
+                title={
+                  <div>
+                    <strong>Cross-Reference Syntax:</strong>
+                    <br />
+                    • <code>@t123</code> or <code>#123</code> - Link to a task
+                    <br />
+                    • <code>@n:note-path</code> or <code>@filename.txt</code> - Link to a note
+                    <br />
+                    <br />
+                    <em>Type @t or @n: to see autocomplete suggestions</em>
+                  </div>
+                }
+                placement="right"
+              >
+                <QuestionCircleOutlined style={{ color: '#1890ff', cursor: 'help', fontSize: '14px' }} />
+              </Tooltip>
+            </Space>
+          }
         >
           <TextArea
+            ref={detailsTextAreaRef}
             rows={4}
             placeholder="Detailed information about this task"
+            value={detailsValue}
+            onChange={handleDetailsChange}
           />
         </Form.Item>
+
+        {/* Cross-reference preview */}
+        {detailsValue && detailsValue.trim() && (
+          <Card
+            size="small"
+            title={<Text type="secondary" style={{ fontSize: '12px' }}>Preview with Cross-References</Text>}
+            style={{ marginBottom: 16, backgroundColor: '#fafafa' }}
+            bodyStyle={{ padding: '12px' }}
+          >
+            <div style={{ whiteSpace: 'pre-wrap', fontSize: '14px', lineHeight: '1.6' }}>
+              <CrossReferenceRenderer
+                content={detailsValue}
+                onTodoClick={handleTodoClick}
+                onNoteClick={handleNoteClick}
+              />
+            </div>
+          </Card>
+        )}
 
         {/* Metadata Grid - Consistent 3-column layout */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: 16 }}>
@@ -568,6 +886,110 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
           </div>
         )}
       </Form>
+
+      <ReferenceAutocomplete
+        visible={autocompleteState.visible}
+        position={autocompleteState.position}
+        type={autocompleteState.type || 'todo'}
+        query={autocompleteState.query}
+        onSelect={handleAutocompleteSelect}
+        onClose={() => setAutocompleteState(prev => ({ ...prev, visible: false }))}
+      />
+
+      {/* Referenced Note Modal */}
+      <Modal
+        title={referencedNote?.title || 'Note'}
+        open={referenceModalVisible === 'note'}
+        onCancel={() => {
+          setReferenceModalVisible(null);
+          setReferencedNote(null);
+        }}
+        footer={[
+          <Button
+            key="close"
+            type="primary"
+            onClick={() => {
+              setReferenceModalVisible(null);
+              setReferencedNote(null);
+            }}
+          >
+            Close
+          </Button>
+        ]}
+        width={800}
+      >
+        {referencedNote && (
+          <div style={{ whiteSpace: 'pre-wrap', maxHeight: '60vh', overflow: 'auto', padding: '12px' }}>
+            {referencedNote.content}
+          </div>
+        )}
+      </Modal>
+
+      {/* Referenced Todo Modal */}
+      <Modal
+        title={`Task #${referencedTodo?.id}: ${referencedTodo?.title}`}
+        open={referenceModalVisible === 'todo'}
+        onCancel={() => {
+          setReferenceModalVisible(null);
+          setReferencedTodo(null);
+        }}
+        footer={[
+          <Button
+            key="close"
+            type="primary"
+            onClick={() => {
+              setReferenceModalVisible(null);
+              setReferencedTodo(null);
+            }}
+          >
+            Close
+          </Button>
+        ]}
+        width={600}
+      >
+        {referencedTodo && (
+          <div style={{ padding: '12px' }}>
+            {referencedTodo.description && (
+              <div style={{ marginBottom: 16 }}>
+                <Text strong>Description:</Text>
+                <div>{referencedTodo.description}</div>
+              </div>
+            )}
+            {referencedTodo.details && (
+              <div style={{ marginBottom: 16 }}>
+                <Text strong>Details:</Text>
+                <div style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>
+                  <CrossReferenceRenderer
+                    content={referencedTodo.details}
+                    onTodoClick={handleTodoClick}
+                    onNoteClick={handleNoteClick}
+                  />
+                </div>
+              </div>
+            )}
+            <div style={{ marginBottom: 8 }}>
+              <Text strong>Status: </Text>
+              <Tag color={
+                referencedTodo.status === 'completed' ? 'success' :
+                referencedTodo.status === 'in_progress' ? 'processing' :
+                referencedTodo.status === 'hidden' ? 'default' : 'warning'
+              }>
+                {referencedTodo.status}
+              </Tag>
+            </div>
+            <div style={{ marginBottom: 8 }}>
+              <Text strong>Priority: </Text>
+              <Text>{referencedTodo.priority}</Text>
+            </div>
+            {referencedTodo.due_date && (
+              <div style={{ marginBottom: 8 }}>
+                <Text strong>Due Date: </Text>
+                <Text>{new Date(referencedTodo.due_date).toLocaleString()}</Text>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
     </Modal>
   );
 };

@@ -22,6 +22,7 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
+import AppNavigation from '../components/AppNavigation';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -206,20 +207,29 @@ const TodaysPlate: React.FC = () => {
 
   return (
     <Layout style={{ height: '100vh' }}>
-      <Header style={{
-        background: '#fff',
-        padding: '0 24px',
-        borderBottom: '1px solid #f0f0f0',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between'
-      }}>
-        <Title level={3} style={{ margin: 0 }}>
-          Today's Plate
-        </Title>
-        <Space>
-          <Text type="secondary">{plateTodos.length} task{plateTodos.length !== 1 ? 's' : ''}</Text>
-          {plateTodos.length > 0 && (
+      <Header className="app-header">
+        <AppNavigation />
+      </Header>
+
+      <Content style={{ padding: '24px', overflow: 'auto' }}>
+        {/* Page Header with Task Count and Clear Button */}
+        {plateTodos.length > 0 && (
+          <div style={{
+            marginBottom: '24px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            padding: '16px 24px',
+            background: '#fff',
+            borderRadius: '8px',
+            border: '1px solid #f0f0f0'
+          }}>
+            <div>
+              <Title level={4} style={{ margin: 0, marginBottom: '4px' }}>Today's Plate</Title>
+              <Text type="secondary">
+                {plateTodos.length} task{plateTodos.length !== 1 ? 's' : ''} on your plate
+              </Text>
+            </div>
             <Button
               danger
               icon={<ClearOutlined />}
@@ -227,14 +237,9 @@ const TodaysPlate: React.FC = () => {
             >
               Clear Plate
             </Button>
-          )}
-          <Button onClick={() => navigate('/')}>
-            Back to Main
-          </Button>
-        </Space>
-      </Header>
+          </div>
+        )}
 
-      <Content style={{ padding: '24px', overflow: 'auto' }}>
         {plateTodos.length === 0 ? (
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}

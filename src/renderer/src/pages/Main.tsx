@@ -9,21 +9,19 @@ import {
   Spin,
   Row,
   Col,
-  Switch
+  Switch,
+  Input
 } from 'antd';
 import { DndContext, DragEndEvent, DragStartEvent, DragOverlay, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import {
   PlusOutlined,
-  SettingOutlined,
   AppstoreOutlined,
   UnorderedListOutlined,
-  CalendarOutlined,
-  CheckCircleOutlined,
-  InboxOutlined,
-  DragOutlined,
-  LineChartOutlined
+  SearchOutlined,
+  CloseCircleOutlined
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
+import Fuse from 'fuse.js';
 import {
   useGetTodoTreeQuery,
   useGetCategoriesQuery,
@@ -42,6 +40,7 @@ import GroupHeader from '../components/GroupHeader';
 import ChatFAB from '../components/ChatFAB';
 import ChatPanel from '../components/ChatPanel';
 import PlateWidget from '../components/PlateWidget';
+import AppNavigation from '../components/AppNavigation';
 import { sortTodosRecursive, SortOption } from '../utils/todoSorting';
 import { groupTodos, GroupOption } from '../utils/todoGrouping';
 
@@ -84,6 +83,7 @@ export default function Main() {
   });
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   // Persist compact view preference
   useEffect(() => {
@@ -100,10 +100,6 @@ export default function Main() {
     window.addEventListener('todos-updated', handleTodosUpdated);
     return () => window.removeEventListener('todos-updated', handleTodosUpdated);
   }, []);
-
-  const openSettings = () => {
-    navigate('/settings');
-  };
 
   const handleCreateTodo = () => {
     // Create a new empty todo object for the modal
@@ -212,10 +208,27 @@ export default function Main() {
     setExpandedGroups(newExpanded);
   };
 
-  // Apply sorting and grouping
+  // Apply fuzzy search, sorting, and grouping
   const organizedTodos = useMemo(() => {
-    // First, sort the todos
-    const sorted = sortTodosRecursive(todos, sortBy);
+    let filteredTodos = todos;
+
+    // Apply fuzzy search if query exists
+    if (searchQuery.trim()) {
+      const fuse = new Fuse(todos, {
+        keys: [
+          { name: 'title', weight: 2 },
+          { name: 'description', weight: 1 },
+        ],
+        threshold: 0.4,
+        includeScore: true,
+      });
+
+      const results = fuse.search(searchQuery);
+      filteredTodos = results.map(result => result.item);
+    }
+
+    // Sort the todos
+    const sorted = sortTodosRecursive(filteredTodos, sortBy);
 
     // Then, group them
     const groups = groupTodos(sorted, groupBy, categories);
@@ -226,7 +239,7 @@ export default function Main() {
     }
 
     return groups;
-  }, [todos, sortBy, groupBy, categories]);
+  }, [todos, sortBy, groupBy, categories, searchQuery]);
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
@@ -238,47 +251,10 @@ export default function Main() {
         }}
       >
       <Header className="app-header">
-        <Title
-          level={3}
-          style={{ color: 'white', margin: 0, cursor: 'pointer' }}
-          onClick={() => navigate('/')}
-        >
-          Sticky Todo App
-        </Title>
-        <Space>
-          <Button icon={<LineChartOutlined />} onClick={() => navigate('/metrics')}>
-            Metrics
-          </Button>
-          <Button icon={<CheckCircleOutlined />} onClick={() => navigate('/completed')}>
-            Completed
-          </Button>
-          <Button icon={<InboxOutlined />} onClick={() => navigate('/archived')}>
-            Archive
-          </Button>
-          <Button icon={<CalendarOutlined />} onClick={() => navigate('/timeline')}>
-            Timeline
-          </Button>
-          <Button icon={<SettingOutlined />} onClick={openSettings}>
-            Settings
-          </Button>
-        </Space>
+        <AppNavigation />
       </Header>
 
       <Content className="app-content">
-        {/* Action Bar */}
-        <Row gutter={16} style={{ marginBottom: 16 }}>
-          <Col>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={handleCreateTodo}
-              size="large"
-            >
-              Add New Todo
-            </Button>
-          </Col>
-        </Row>
-
         {/* Today's Plate Widget */}
         <Row gutter={16} style={{ marginBottom: 16 }}>
           <Col span={24}>
@@ -286,8 +262,38 @@ export default function Main() {
           </Col>
         </Row>
 
-        {/* Toolbar: Sort and Group */}
-        <Row gutter={16} style={{ marginBottom: 24 }}>
+        {/* Search Bar */}
+        <Row gutter={16} style={{ marginBottom: 16 }} align="middle">
+          <Col flex="auto">
+            <Input
+              placeholder="Search tasks by title or description..."
+              prefix={<SearchOutlined />}
+              suffix={
+                searchQuery ? (
+                  <CloseCircleOutlined
+                    onClick={() => setSearchQuery('')}
+                    style={{ cursor: 'pointer', color: '#999' }}
+                  />
+                ) : null
+              }
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              allowClear
+            />
+          </Col>
+        </Row>
+
+        {/* Toolbar: Add Button, Sort, Group, and View */}
+        <Row gutter={16} style={{ marginBottom: 24 }} align="middle">
+          <Col>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={handleCreateTodo}
+            >
+              Add New Todo
+            </Button>
+          </Col>
           <Col>
             <Space>
               <span style={{ fontWeight: 500 }}>Sort by:</span>

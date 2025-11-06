@@ -42,6 +42,7 @@ export default defineConfig({
           const preloadSrc = resolve(__dirname, 'src/main/preload.cjs');
           const preloadDest = resolve(__dirname, 'dist-electron/preload.cjs');
           const destDir = resolve(__dirname, 'dist-electron');
+          const mainFile = resolve(__dirname, 'dist-electron/main.js');
 
           if (!existsSync(destDir)) {
             mkdirSync(destDir, { recursive: true });
@@ -49,7 +50,12 @@ export default defineConfig({
           copyFileSync(preloadSrc, preloadDest);
           console.log('✓ Preload script copied');
 
-          args.reload();
+          // Only reload if main.js exists (not first build)
+          if (existsSync(mainFile)) {
+            args.reload();
+          } else {
+            console.log('⏳ First build - Electron will start after build completes');
+          }
         }
       }
     ]),

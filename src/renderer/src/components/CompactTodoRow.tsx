@@ -74,9 +74,17 @@ const CompactTodoRow: React.FC<CompactTodoRowProps> = ({
     const now = dayjs();
     const isOverdue = date.isBefore(now) && todo.status !== 'completed';
 
+    // Check if the time is not midnight (00:00:00)
+    const hasSpecificTime = date.hour() !== 0 || date.minute() !== 0 || date.second() !== 0;
+
+    // Format with time if it's not midnight
+    const formattedDate = hasSpecificTime
+      ? date.format('MMM D, YYYY h:mm A')
+      : date.format('MMM D, YYYY');
+
     return (
       <span className={isOverdue ? 'due-date-overdue' : 'due-date'}>
-        {date.format('MMM D, YYYY')}
+        {formattedDate}
       </span>
     );
   };

@@ -761,12 +761,22 @@ ipcMain.handle('claude:removeApiKey', async () => {
   queries.deleteSetting('claude_api_key');
 });
 
-// Notification handlers - DISABLED TEMPORARILY due to macOS crash
-// TODO: Re-implement using a safer approach without Electron Notification API
+// Notification handlers
 ipcMain.handle('notification:show', async (_event, options: { title: string, body: string, silent?: boolean, urgency?: string }) => {
-  console.log('[Notifications] DISABLED - Would show notification:', options.title);
-  // Don't actually create notification to avoid crash
-  return;
+  try {
+    console.log('[Notifications] Showing notification:', options.title);
+    const notification = new Notification({
+      title: options.title,
+      body: options.body,
+      sound: options.silent ? undefined : 'default',
+      urgency: (options.urgency as 'normal' | 'critical' | 'low') || 'normal'
+    });
+    notification.show();
+    console.log('[Notifications] Notification shown successfully');
+  } catch (error) {
+    console.error('[Notifications] Error showing notification:', error);
+    throw error;
+  }
 });
 
 ipcMain.handle('notification:requestPermission', async () => {

@@ -30,7 +30,7 @@ import {
   Area,
   AreaChart,
 } from 'recharts';
-import { PlusOutlined, ArrowUpOutlined, ArrowDownOutlined, MinusOutlined, HomeOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
+import { PlusOutlined, ArrowUpOutlined, ArrowDownOutlined, MinusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -43,6 +43,7 @@ import {
   Metric,
   MetricDataPoint,
 } from '../store/api';
+import AppNavigation from '../components/AppNavigation';
 
 const { Header, Content } = Layout;
 const { Title, Text } = Typography;
@@ -158,17 +159,8 @@ export default function Metrics() {
 
   return (
     <Layout style={{ height: '100vh', background: '#f0f2f5' }}>
-      <Header style={{ background: '#001529', padding: '0 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Title
-          level={3}
-          style={{ color: 'white', margin: 0, cursor: 'pointer' }}
-          onClick={() => navigate('/')}
-        >
-          📊 Metrics Dashboard
-        </Title>
-        <Button icon={<HomeOutlined />} onClick={() => navigate('/')}>
-          Home
-        </Button>
+      <Header className="app-header">
+        <AppNavigation />
       </Header>
 
       <Content style={{ padding: '24px', overflow: 'auto' }}>

@@ -20,6 +20,7 @@ import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import TaskDetailsModal from '../components/TaskDetailsModal';
+import AppNavigation from '../components/AppNavigation';
 
 dayjs.extend(relativeTime);
 
@@ -246,23 +247,8 @@ const ArchivedView: React.FC = () => {
 
   return (
     <Layout style={{ minHeight: '100vh', background: '#f0f2f5' }}>
-      <Header
-        style={{
-          background: '#fff',
-          padding: '0 24px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          borderBottom: '1px solid #f0f0f0'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <InboxOutlined style={{ fontSize: 24, color: '#8c8c8c' }} />
-          <Title level={3} style={{ margin: 0 }}>
-            Archived Tasks
-          </Title>
-        </div>
-        <Button onClick={() => navigate('/')}>Back to Main</Button>
+      <Header className="app-header">
+        <AppNavigation />
       </Header>
 
       <Content style={{ padding: 24 }}>

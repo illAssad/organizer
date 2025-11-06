@@ -383,6 +383,15 @@ export function initDatabase(): DatabaseSync {
   // Apply Today's Plate migration
   applyPlatemigration(db);
 
+  // Apply Timeline Order migration
+  applyTimelineOrderMigration(db);
+
+  // Apply Cross References migration
+  applyCrossReferencesMigration(db);
+
+  // Apply Scheduled Notifications migration
+  applyScheduledNotificationsMigration(db);
+
   // Seed sample data ONLY in development (when app is not packaged)
   if (!app.isPackaged) {
     console.log('Development mode detected - seeding sample data');
@@ -442,6 +451,127 @@ function applyPlatemigration(db: DatabaseSync): void {
     console.log('Today\'s Plate migration completed successfully');
   } catch (error) {
     console.error('Error applying Today\'s Plate migration:', error);
+    throw error;
+  }
+}
+
+function applyTimelineOrderMigration(db: DatabaseSync): void {
+  // Check if migration already applied
+  const migrationCheck = db.prepare(`
+    SELECT 1 FROM _migration_log WHERE migration_name = 'add_timeline_order_field'
+  `);
+
+  const migrationExists = migrationCheck.get();
+
+  if (migrationExists) {
+    console.log('Timeline Order migration already applied');
+    return;
+  }
+
+  try {
+    // Check if column already exists
+    const checkColumns = db.prepare('PRAGMA table_info(todos)');
+    const columns = checkColumns.all() as Array<{name: string}>;
+    const columnNames = columns.map(c => c.name);
+
+    // Add timeline_order column if it doesn't exist
+    if (!columnNames.includes('timeline_order')) {
+      db.exec('ALTER TABLE todos ADD COLUMN timeline_order INTEGER');
+      console.log('Added timeline_order column');
+    }
+
+    // Create index for timeline queries
+    db.exec('CREATE INDEX IF NOT EXISTS idx_todos_timeline_order ON todos(timeline_order)');
+
+    // Log migration as completed
+    db.exec(`INSERT INTO _migration_log (migration_name) VALUES ('add_timeline_order_field')`);
+
+    console.log('Timeline Order migration completed successfully');
+  } catch (error) {
+    console.error('Error applying Timeline Order migration:', error);
+    throw error;
+  }
+}
+
+function applyCrossReferencesMigration(db: DatabaseSync): void {
+  // Check if migration already applied
+  const migrationCheck = db.prepare(`
+    SELECT 1 FROM _migration_log WHERE migration_name = 'add_cross_references_table'
+  `);
+
+  const migrationExists = migrationCheck.get();
+
+  if (migrationExists) {
+    console.log('Cross References migration already applied');
+    return;
+  }
+
+  try {
+    // Create cross_references table
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS cross_references (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_type TEXT CHECK(source_type IN ('note', 'todo')) NOT NULL,
+        source_id TEXT NOT NULL,
+        target_type TEXT CHECK(target_type IN ('note', 'todo')) NOT NULL,
+        target_id TEXT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(source_type, source_id, target_type, target_id)
+      )
+    `);
+
+    // Create indexes for efficient lookups
+    db.exec('CREATE INDEX IF NOT EXISTS idx_cross_refs_source ON cross_references(source_type, source_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_cross_refs_target ON cross_references(target_type, target_id)');
+
+    // Log migration as completed
+    db.exec(`INSERT INTO _migration_log (migration_name) VALUES ('add_cross_references_table')`);
+
+    console.log('Cross References migration completed successfully');
+  } catch (error) {
+    console.error('Error applying Cross References migration:', error);
+    throw error;
+  }
+}
+
+function applyScheduledNotificationsMigration(db: DatabaseSync): void {
+  // Check if migration already applied
+  const migrationCheck = db.prepare(`
+    SELECT 1 FROM _migration_log WHERE migration_name = 'add_scheduled_notifications_table'
+  `);
+
+  const migrationExists = migrationCheck.get();
+
+  if (migrationExists) {
+    console.log('Scheduled Notifications migration already applied');
+    return;
+  }
+
+  try {
+    // Create scheduled_notifications table
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS scheduled_notifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        todo_id INTEGER NOT NULL,
+        notification_type TEXT CHECK(notification_type IN ('24h', '1h')) NOT NULL,
+        scheduled_time TEXT NOT NULL,
+        sent_at TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (todo_id) REFERENCES todos(id) ON DELETE CASCADE
+      )
+    `);
+
+    // Create indexes for efficient queries
+    db.exec('CREATE INDEX IF NOT EXISTS idx_scheduled_notifications_todo ON scheduled_notifications(todo_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_scheduled_notifications_time ON scheduled_notifications(scheduled_time, sent_at)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_scheduled_notifications_pending ON scheduled_notifications(sent_at) WHERE sent_at IS NULL');
+
+    // Log migration as completed
+    db.exec(`INSERT INTO _migration_log (migration_name) VALUES ('add_scheduled_notifications_table')`);
+
+    console.log('Scheduled Notifications migration completed successfully');
+  } catch (error) {
+    console.error('Error applying Scheduled Notifications migration:', error);
     throw error;
   }
 }

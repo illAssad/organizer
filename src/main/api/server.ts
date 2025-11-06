@@ -1,7 +1,11 @@
 import Fastify, { FastifyInstance } from 'fastify';
 import * as queries from '../database/queries.js';
+import * as notes from '../services/notes.js';
+import { getDatabase } from '../database/db.js';
+import { NotificationService } from '../services/notifications.js';
 
 let server: FastifyInstance | null = null;
+let notificationService: NotificationService | null = null;
 
 export async function startApiServer(port: number = 3456): Promise<FastifyInstance> {
   if (server) return server;
@@ -16,7 +20,7 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
   server.addHook('onRequest', async (request, reply) => {
     const origin = request.headers.origin || 'http://localhost:5173';
     reply.header('Access-Control-Allow-Origin', origin);
-    reply.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    reply.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
     reply.header('Access-Control-Allow-Headers', 'Content-Type');
     reply.header('Access-Control-Allow-Credentials', 'true');
 
@@ -110,6 +114,17 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
     try {
       queries.deleteTodo(id);
       reply.code(204).send();
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Bulk update timeline order
+  server.post<{ Body: { updates: Array<{ id: number; timeline_order: number | null }> } }>('/api/todos/bulk-update-timeline-order', async (request, reply) => {
+    try {
+      const { updates } = request.body;
+      queries.bulkUpdateTimelineOrder(updates);
+      reply.code(200).send({ success: true, message: 'Timeline order updated successfully' });
     } catch (error: any) {
       reply.code(400).send({ error: error.message });
     }
@@ -237,6 +252,18 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
     } catch (error: any) {
       reply.code(400).send({ error: error.message });
     }
+  });
+
+  // ===== SCHEDULED NOTIFICATIONS ENDPOINTS =====
+
+  // Get upcoming scheduled notifications (not yet sent)
+  server.get('/api/notifications/upcoming', async () => {
+    return queries.getUpcomingNotifications();
+  });
+
+  // Get notification history (already sent)
+  server.get('/api/notifications/history', async () => {
+    return queries.getNotificationHistory();
   });
 
   // ===== SETTINGS ENDPOINTS =====
@@ -825,10 +852,294 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
     }
   });
 
+  // ===== NOTES ENDPOINTS =====
+
+  // Get folder tree with all notes
+  server.get('/api/notes/tree', async () => {
+    try {
+      return notes.getFolderTree();
+    } catch (error: any) {
+      throw new Error(error.message);
+    }
+  });
+
+  // Get notes for autocomplete (MUST come before wildcard route)
+  server.get<{ Querystring: { query?: string } }>('/api/notes/search', async (request) => {
+    const { query } = request.query;
+    const allNotes = notes.getAllNotes();
+
+    if (query) {
+      return allNotes
+        .filter(note =>
+          note.title.toLowerCase().includes(query.toLowerCase()) ||
+          note.id.toLowerCase().includes(query.toLowerCase())
+        )
+        .slice(0, 20);
+    }
+
+    return allNotes.slice(0, 20);
+  });
+
+  // Upload image for note (MUST come before wildcard route)
+  server.post<{ Body: { base64Data: string; extension: string } }>('/api/notes/images', async (request, reply) => {
+    try {
+      const { base64Data, extension } = request.body;
+      const result = await notes.uploadImage(base64Data, extension);
+      reply.code(201).send(result);
+    } catch (error: any) {
+      console.error('Save image error:', error.message);
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Get all notes (flat list)
+  server.get('/api/notes', async () => {
+    try {
+      return notes.getAllNotes();
+    } catch (error: any) {
+      throw new Error(error.message);
+    }
+  });
+
+  // Get single note by ID (wildcard route - MUST come after specific routes)
+  server.get<{ Params: { '*': string } }>('/api/notes/*', async (request, reply) => {
+    try {
+      const id = decodeURIComponent(request.params['*']);
+      const note = notes.getNoteById(id);
+      if (!note) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+      return note;
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Create new note
+  server.post<{ Body: { folderPath: string; title: string; content?: string } }>('/api/notes', async (request, reply) => {
+    try {
+      const { folderPath, title, content } = request.body;
+      const note = notes.createNote(folderPath, title, content);
+      reply.code(201).send(note);
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Update note
+  server.put<{ Params: { '*': string }; Body: { content: string } }>('/api/notes/*', async (request, reply) => {
+    try {
+      const id = decodeURIComponent(request.params['*']);
+      console.log('Update note - ID:', id, 'Content length:', request.body.content?.length);
+
+      if (!request.body.content) {
+        reply.code(400).send({ error: 'Content is required' });
+        return;
+      }
+
+      const note = notes.updateNote(id, request.body.content);
+      return note;
+    } catch (error: any) {
+      console.error('Update note error:', error.message);
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Delete note
+  server.delete<{ Params: { '*': string } }>('/api/notes/*', async (request, reply) => {
+    try {
+      const id = decodeURIComponent(request.params['*']);
+      console.log('Delete note - ID:', id);
+      notes.deleteNote(id);
+      reply.code(204).send();
+    } catch (error: any) {
+      console.error('Delete note error:', error.message);
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Create folder
+  server.post<{ Body: { parentPath: string; name: string } }>('/api/notes/folders', async (request, reply) => {
+    try {
+      const folder = notes.createFolder(request.body.parentPath, request.body.name);
+      reply.code(201).send(folder);
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Delete folder
+  server.delete<{ Params: { '*': string } }>('/api/notes/folders/*', async (request, reply) => {
+    try {
+      const id = decodeURIComponent(request.params['*']);
+      console.log('Delete folder - ID:', id);
+      notes.deleteFolder(id);
+      reply.code(204).send();
+    } catch (error: any) {
+      console.error('Delete folder error:', error.message);
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Rename folder
+  server.patch<{ Params: { '*': string }; Body: { name: string } }>('/api/notes/folders/rename/*', async (request, reply) => {
+    try {
+      const id = decodeURIComponent(request.params['*']);
+      console.log('Rename folder - ID:', id, 'New name:', request.body.name);
+      const folder = notes.renameFolder(id, request.body.name);
+      return folder;
+    } catch (error: any) {
+      console.error('Rename folder error:', error.message);
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Rename note
+  server.patch<{ Params: { '*': string }; Body: { title: string } }>('/api/notes/rename/*', async (request, reply) => {
+    try {
+      const id = decodeURIComponent(request.params['*']);
+      console.log('Rename note - ID:', id, 'New title:', request.body.title);
+      const note = notes.renameNote(id, request.body.title);
+      return note;
+    } catch (error: any) {
+      console.error('Rename note error:', error.message);
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Move note to different folder
+  server.patch<{ Params: { '*': string }; Body: { folderPath: string } }>('/api/notes/move/*', async (request, reply) => {
+    try {
+      const id = decodeURIComponent(request.params['*']);
+      const note = notes.moveNote(id, request.body.folderPath);
+      return note;
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // ===== CROSS-REFERENCE ENDPOINTS =====
+
+  // Get todos for autocomplete
+  server.get<{ Querystring: { query?: string } }>('/api/todos/search', async (request) => {
+    const { query } = request.query;
+    const db = getDatabase();
+    let todos;
+
+    if (query) {
+      const stmt = db.prepare(`
+        SELECT id, title, status
+        FROM todos
+        WHERE title LIKE ?
+        ORDER BY title
+        LIMIT 20
+      `);
+      todos = stmt.all(`%${query}%`);
+    } else {
+      const stmt = db.prepare(`
+        SELECT id, title, status
+        FROM todos
+        ORDER BY title
+        LIMIT 20
+      `);
+      todos = stmt.all();
+    }
+
+    return todos;
+  });
+
+  // Create cross-reference
+  server.post<{ Body: { sourceType: string; sourceId: string; targetType: string; targetId: string } }>('/api/cross-references', async (request, reply) => {
+    try {
+      const { sourceType, sourceId, targetType, targetId } = request.body;
+
+      if (!['note', 'todo'].includes(sourceType) || !['note', 'todo'].includes(targetType)) {
+        reply.code(400).send({ error: 'Invalid source or target type' });
+        return;
+      }
+
+      const db = getDatabase();
+
+      // Insert cross-reference (bidirectional)
+      const stmt = db.prepare(`
+        INSERT OR IGNORE INTO cross_references
+        (source_type, source_id, target_type, target_id)
+        VALUES (?, ?, ?, ?)
+      `);
+
+      stmt.run(sourceType, sourceId, targetType, targetId);
+      stmt.run(targetType, targetId, sourceType, sourceId);
+
+      reply.code(201).send({ success: true });
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Get references for an item
+  server.get<{ Params: { type: string; id: string } }>('/api/cross-references/:type/:id*', async (request, reply) => {
+    try {
+      const { type } = request.params;
+      const id = request.params['id*'] || request.params.id;
+
+      if (!['note', 'todo'].includes(type)) {
+        reply.code(400).send({ error: 'Invalid type' });
+        return;
+      }
+
+      const db = getDatabase();
+
+      const stmt = db.prepare(`
+        SELECT target_type, target_id, created_at
+        FROM cross_references
+        WHERE source_type = ? AND source_id = ?
+      `);
+
+      const references = stmt.all(type, id);
+      return references;
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
+  // Delete cross-reference
+  server.delete<{ Body: { sourceType: string; sourceId: string; targetType: string; targetId: string } }>('/api/cross-references', async (request, reply) => {
+    try {
+      const { sourceType, sourceId, targetType, targetId } = request.body;
+
+      if (!['note', 'todo'].includes(sourceType) || !['note', 'todo'].includes(targetType)) {
+        reply.code(400).send({ error: 'Invalid source or target type' });
+        return;
+      }
+
+      const db = getDatabase();
+
+      const stmt = db.prepare(`
+        DELETE FROM cross_references
+        WHERE (source_type = ? AND source_id = ? AND target_type = ? AND target_id = ?)
+           OR (source_type = ? AND source_id = ? AND target_type = ? AND target_id = ?)
+      `);
+
+      stmt.run(
+        sourceType, sourceId, targetType, targetId,
+        targetType, targetId, sourceType, sourceId
+      );
+
+      reply.code(204).send();
+    } catch (error: any) {
+      reply.code(400).send({ error: error.message });
+    }
+  });
+
   // Start server
   try {
     await server.listen({ port, host: '127.0.0.1' });
     console.log(`REST API server listening on http://127.0.0.1:${port}`);
+
+    // Initialize notification service with queue-based system
+    notificationService = new NotificationService();
+    notificationService.start();
   } catch (err) {
     console.error('Error starting API server:', err);
     throw err;
@@ -838,6 +1149,10 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
 }
 
 export async function stopApiServer(): Promise<void> {
+  if (notificationService) {
+    notificationService.stop();
+    notificationService = null;
+  }
   if (server) {
     await server.close();
     server = null;

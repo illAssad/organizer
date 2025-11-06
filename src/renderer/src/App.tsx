@@ -9,6 +9,8 @@ import CompletedView from './pages/CompletedView';
 import ArchivedView from './pages/ArchivedView';
 import TodaysPlate from './pages/TodaysPlate';
 import Metrics from './pages/Metrics';
+import NotesView from './pages/NotesView';
+import Notifications from './pages/Notifications';
 
 function App() {
   return (
@@ -23,6 +25,8 @@ function App() {
         <Route path="/archived" element={<ArchivedView />} />
         <Route path="/plate" element={<TodaysPlate />} />
         <Route path="/metrics" element={<Metrics />} />
+        <Route path="/notes" element={<NotesView />} />
+        <Route path="/notifications" element={<Notifications />} />
       </Routes>
     </AntdApp>
   );

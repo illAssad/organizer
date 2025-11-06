@@ -62,6 +62,11 @@ export function createTodo(todo: Todo): number {
   // Maintain closure table
   maintainClosureTable(todoId, todo.parent_id);
 
+  // Schedule notifications if due_date is set
+  if (todo.due_date) {
+    scheduleNotificationsForTodo(todoId, todo.due_date);
+  }
+
   return todoId;
 }
 
@@ -144,6 +149,16 @@ export function updateTodo(id: number, updates: Partial<Todo>): void {
 
   const stmt = db.prepare(`UPDATE todos SET ${fields.join(', ')} WHERE id = ?`);
   stmt.run(...values);
+
+  // Reschedule notifications if due_date changed
+  if (updates.due_date !== undefined) {
+    // Delete old unsent notifications
+    deleteNotificationsForTodo(id);
+    // Schedule new notifications if due_date is set
+    if (updates.due_date) {
+      scheduleNotificationsForTodo(id, updates.due_date);
+    }
+  }
 }
 
 export function deleteTodo(id: number): void {
@@ -151,6 +166,25 @@ export function deleteTodo(id: number): void {
   const stmt = db.prepare('DELETE FROM todos WHERE id = ?');
   stmt.run(id);
   // Closure table entries will be automatically deleted due to ON DELETE CASCADE
+  // Scheduled notifications will also be automatically deleted due to ON DELETE CASCADE
+}
+
+export function bulkUpdateTimelineOrder(updates: Array<{ id: number; timeline_order: number | null }>): void {
+  const db = getDatabase();
+  const stmt = db.prepare('UPDATE todos SET timeline_order = ? WHERE id = ?');
+
+  // Use a transaction for bulk updates
+  db.exec('BEGIN TRANSACTION');
+
+  try {
+    for (const update of updates) {
+      stmt.run(update.timeline_order, update.id);
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }
 
 // ===== COMPLETION LOGIC =====
@@ -1523,4 +1557,160 @@ export function clearMetricData(): void {
 export function clearTodoData(): void {
   const db = getDatabase();
   clearAllTodoData(db);
+}
+
+
+// ===== SCHEDULED NOTIFICATIONS QUEUE =====
+
+export interface ScheduledNotification {
+  id: number;
+  todo_id: number;
+  notification_type: '24h' | '1h';
+  scheduled_time: string;
+  sent_at: string | null;
+  created_at: string;
+  // Joined from todos table
+  todo_title?: string;
+  todo_description?: string;
+  todo_due_date?: string;
+}
+
+/**
+ * Schedule notifications for a todo based on its due_date
+ * Creates up to 2 notifications: 24h and 1h before due
+ */
+export function scheduleNotificationsForTodo(todoId: number, dueDate: string): void {
+  const db = getDatabase();
+
+  const dueDateMs = new Date(dueDate).getTime();
+  const now = Date.now();
+
+  // Calculate notification times
+  const oneHourBefore = new Date(dueDateMs - (60 * 60 * 1000)).toISOString();
+  const twentyFourHoursBefore = new Date(dueDateMs - (24 * 60 * 60 * 1000)).toISOString();
+
+  const stmt = db.prepare(`
+    INSERT INTO scheduled_notifications (todo_id, notification_type, scheduled_time, created_at)
+    VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+  `);
+
+  // Schedule 24h notification if it's in the future
+  if (new Date(twentyFourHoursBefore).getTime() > now) {
+    stmt.run(todoId, '24h', twentyFourHoursBefore);
+    console.log(`Scheduled 24h notification for todo #${todoId} at ${twentyFourHoursBefore}`);
+  }
+
+  // Schedule 1h notification if it's in the future
+  if (new Date(oneHourBefore).getTime() > now) {
+    stmt.run(todoId, '1h', oneHourBefore);
+    console.log(`Scheduled 1h notification for todo #${todoId} at ${oneHourBefore}`);
+  }
+}
+
+/**
+ * Delete all unsent notifications for a specific todo
+ */
+export function deleteNotificationsForTodo(todoId: number): void {
+  const db = getDatabase();
+  const stmt = db.prepare('DELETE FROM scheduled_notifications WHERE todo_id = ? AND sent_at IS NULL');
+  const result = stmt.run(todoId);
+  console.log(`Deleted ${result.changes} unsent notifications for todo #${todoId}`);
+}
+
+/**
+ * Get all pending notifications that are due (scheduled_time <= now and not sent)
+ * Used by the notification scheduler to send due notifications
+ */
+export function getPendingNotifications(): ScheduledNotification[] {
+  const db = getDatabase();
+
+  // Convert current time to ISO string format for comparison
+  const now = new Date().toISOString();
+
+  // Debug: Log current time
+  console.log(`[getPendingNotifications] Checking for notifications due before ${now}`);
+
+  const stmt = db.prepare(`
+    SELECT
+      sn.*,
+      t.title as todo_title,
+      t.description as todo_description,
+      t.due_date as todo_due_date
+    FROM scheduled_notifications sn
+    JOIN todos t ON sn.todo_id = t.id
+    WHERE sn.sent_at IS NULL
+      AND sn.scheduled_time <= ?
+      AND t.status IN ('pending', 'in_progress')
+    ORDER BY sn.scheduled_time ASC
+  `);
+
+  const results = stmt.all(now) as ScheduledNotification[];
+
+  // Debug: Log results
+  if (results.length > 0) {
+    console.log(`[getPendingNotifications] Found ${results.length} pending notification(s):`);
+    results.forEach(n => {
+      console.log(`  - ID ${n.id}: ${n.notification_type} for todo #${n.todo_id} scheduled at ${n.scheduled_time}`);
+    });
+  }
+
+  return results;
+}
+
+/**
+ * Mark a notification as sent
+ */
+export function markNotificationAsSent(notificationId: number): void {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    UPDATE scheduled_notifications
+    SET sent_at = datetime('now')
+    WHERE id = ?
+  `);
+  stmt.run(notificationId);
+}
+
+/**
+ * Get upcoming (unsent) notifications for UI display
+ * Includes todo details
+ */
+export function getUpcomingNotifications(limit: number = 50): ScheduledNotification[] {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    SELECT
+      sn.*,
+      t.title as todo_title,
+      t.description as todo_description,
+      t.due_date as todo_due_date
+    FROM scheduled_notifications sn
+    JOIN todos t ON sn.todo_id = t.id
+    WHERE sn.sent_at IS NULL
+      AND t.status IN ('pending', 'in_progress')
+    ORDER BY sn.scheduled_time ASC
+    LIMIT ?
+  `);
+
+  return stmt.all(limit) as ScheduledNotification[];
+}
+
+/**
+ * Get notification history (sent notifications) for UI display
+ * Includes todo details
+ */
+export function getNotificationHistory(limit: number = 100): ScheduledNotification[] {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    SELECT
+      sn.*,
+      t.title as todo_title,
+      t.description as todo_description,
+      t.due_date as todo_due_date
+    FROM scheduled_notifications sn
+    JOIN todos t ON sn.todo_id = t.id
+    WHERE sn.sent_at IS NOT NULL
+    ORDER BY sn.sent_at DESC
+    LIMIT ?
+  `);
+
+  return stmt.all(limit) as ScheduledNotification[];
 }

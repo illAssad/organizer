@@ -23,11 +23,11 @@ import {
   SettingOutlined,
   ExclamationCircleOutlined,
   DatabaseOutlined,
-  BellOutlined,
-  ArrowLeftOutlined
+  BellOutlined
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useGetCategoriesQuery } from '../store/api';
+import AppNavigation from '../components/AppNavigation';
 
 const { Header, Content } = Layout;
 const { Title, Paragraph } = Typography;
@@ -274,18 +274,8 @@ export default function Settings() {
 
   return (
     <Layout className="settings-container">
-      <Header style={{ background: '#001529', padding: '0 20px', display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <Button
-          icon={<ArrowLeftOutlined />}
-          onClick={() => navigate('/')}
-          type="text"
-          style={{ color: 'white' }}
-        >
-          Back
-        </Button>
-        <Title level={3} style={{ color: 'white', margin: '16px 0' }}>
-          Settings
-        </Title>
+      <Header className="app-header">
+        <AppNavigation />
       </Header>
 
       <Content className="settings-content">
