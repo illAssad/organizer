@@ -3,9 +3,15 @@ import * as queries from '../database/queries.js';
 import * as notes from '../services/notes.js';
 import { getDatabase } from '../database/db.js';
 import { NotificationService } from '../services/notifications.js';
+import { CalendarSyncService } from '../services/calendarSyncService.js';
+import { GoogleAuthService } from '../services/googleAuth.js';
+import { GoogleCalendarClient } from '../services/googleCalendar.js';
+import { GoogleTasksClient } from '../services/googleTasks.js';
 
 let server: FastifyInstance | null = null;
 let notificationService: NotificationService | null = null;
+let calendarSyncService: CalendarSyncService | null = null;
+let googleAuthService: GoogleAuthService | null = null;
 
 export async function startApiServer(port: number = 3456): Promise<FastifyInstance> {
   if (server) return server;
@@ -1142,6 +1148,155 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
     }
   });
 
+  // ===== GOOGLE CALENDAR INTEGRATION ENDPOINTS =====
+
+  // Trigger manual sync
+  server.post('/api/google/sync', async (reply) => {
+    try {
+      if (!calendarSyncService) {
+        return reply.code(503).send({ error: 'Calendar sync service not initialized' });
+      }
+
+      const result = await calendarSyncService.performSync('manual');
+      return result;
+    } catch (error: any) {
+      return reply.code(500).send({ error: error.message });
+    }
+  });
+
+  // Get sync status
+  server.get('/api/google/sync/status', async (reply) => {
+    try {
+      if (!calendarSyncService) {
+        return { enabled: false, lastSync: null, nextSync: null };
+      }
+
+      const status = calendarSyncService.getSyncStatus();
+
+      // Get latest sync log
+      const db = getDatabase();
+      const stmt = db.prepare(`
+        SELECT * FROM calendar_sync_log
+        ORDER BY started_at DESC
+        LIMIT 1
+      `);
+      const lastLog = stmt.get() as any;
+
+      return {
+        ...status,
+        lastLog: lastLog ? {
+          syncType: lastLog.sync_type,
+          startedAt: lastLog.started_at,
+          completedAt: lastLog.completed_at,
+          todosSynced: lastLog.todos_synced,
+          calendarEventsSynced: lastLog.calendar_events_synced,
+          tasksSynced: lastLog.tasks_synced,
+          status: lastLog.status,
+          errors: lastLog.errors
+        } : null
+      };
+    } catch (error: any) {
+      return reply.code(500).send({ error: error.message });
+    }
+  });
+
+  // List available Google Calendars
+  server.get('/api/google/calendars', async (reply) => {
+    try {
+      if (!googleAuthService) {
+        return reply.code(503).send({ error: 'Google auth service not initialized' });
+      }
+
+      const isAuth = await googleAuthService.isAuthenticated();
+      if (!isAuth) {
+        return reply.code(401).send({ error: 'Not authenticated with Google' });
+      }
+
+      const auth = await googleAuthService.getAuthenticatedClient();
+      const calendarClient = new GoogleCalendarClient(auth);
+      const calendars = await calendarClient.listCalendars();
+
+      return calendars;
+    } catch (error: any) {
+      return reply.code(500).send({ error: error.message });
+    }
+  });
+
+  // List available Google Task Lists
+  server.get('/api/google/tasklists', async (reply) => {
+    try {
+      if (!googleAuthService) {
+        return reply.code(503).send({ error: 'Google auth service not initialized' });
+      }
+
+      const isAuth = await googleAuthService.isAuthenticated();
+      if (!isAuth) {
+        return reply.code(401).send({ error: 'Not authenticated with Google' });
+      }
+
+      const auth = await googleAuthService.getAuthenticatedClient();
+      const tasksClient = new GoogleTasksClient(auth);
+      const taskLists = await tasksClient.listTaskLists();
+
+      return taskLists;
+    } catch (error: any) {
+      return reply.code(500).send({ error: error.message });
+    }
+  });
+
+  // Update Google sync settings
+  server.put<{ Body: { [key: string]: string } }>('/api/google/settings', async (request, reply) => {
+    try {
+      const db = getDatabase();
+      const settings = request.body;
+
+      for (const [key, value] of Object.entries(settings)) {
+        // Validate setting keys
+        if (key.startsWith('google_')) {
+          const stmt = db.prepare(`
+            INSERT OR REPLACE INTO settings (key, value, updated_at)
+            VALUES (?, ?, datetime('now'))
+          `);
+          stmt.run(key, String(value));
+        }
+      }
+
+      // If sync was enabled/disabled, restart the sync service
+      if ('google_sync_enabled' in settings && calendarSyncService) {
+        if (settings.google_sync_enabled === 'true') {
+          await calendarSyncService.start();
+        } else {
+          calendarSyncService.stop();
+        }
+      }
+
+      return { success: true };
+    } catch (error: any) {
+      return reply.code(500).send({ error: error.message });
+    }
+  });
+
+  // Get Google sync settings
+  server.get('/api/google/settings', async () => {
+    try {
+      const db = getDatabase();
+      const stmt = db.prepare(`
+        SELECT key, value FROM settings
+        WHERE key LIKE 'google_%'
+      `);
+      const rows = stmt.all() as { key: string; value: string }[];
+
+      const settings: { [key: string]: string } = {};
+      for (const row of rows) {
+        settings[row.key] = row.value;
+      }
+
+      return settings;
+    } catch (error: any) {
+      return { error: error.message };
+    }
+  });
+
   // Start server
   try {
     await server.listen({ port, host: '127.0.0.1' });
@@ -1150,6 +1305,14 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
     // Initialize notification service with queue-based system
     notificationService = new NotificationService();
     notificationService.start();
+
+    // Initialize Google Auth service
+    const db = getDatabase();
+    googleAuthService = new GoogleAuthService(db);
+
+    // Initialize Calendar Sync service
+    calendarSyncService = new CalendarSyncService(db, googleAuthService);
+    await calendarSyncService.start();
   } catch (err) {
     console.error('Error starting API server:', err);
     throw err;
@@ -1159,6 +1322,10 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
 }
 
 export async function stopApiServer(): Promise<void> {
+  if (calendarSyncService) {
+    calendarSyncService.stop();
+    calendarSyncService = null;
+  }
   if (notificationService) {
     notificationService.stop();
     notificationService = null;
