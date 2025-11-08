@@ -6,6 +6,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { initDatabase, closeDatabase } from './database/db.js';
 import { startApiServer, stopApiServer } from './api/server.js';
 import * as queries from './database/queries.js';
+import { GoogleAuthService } from './services/googleAuth.js';
 
 // Define __dirname for ES modules
 const __filename = fileURLToPath(import.meta.url);
@@ -17,6 +18,7 @@ let settingsWindow: BrowserWindow | null = null;
 let popupWindow: BrowserWindow | null = null;
 let loadingWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let googleAuthService: GoogleAuthService | null = null;
 
 // Auto-launch setup
 const autoLauncher = new AutoLaunch({
@@ -814,6 +816,66 @@ ipcMain.handle('claude:removeApiKey', async () => {
   queries.deleteSetting('claude_api_key');
 });
 
+// Google Calendar Integration handlers
+ipcMain.handle('google:getAuthUrl', async () => {
+  try {
+    if (!googleAuthService) {
+      throw new Error('Google auth service not initialized');
+    }
+    return { url: googleAuthService.getAuthorizationUrl() };
+  } catch (error: any) {
+    console.error('[Google] Error getting auth URL:', error);
+    throw error;
+  }
+});
+
+ipcMain.handle('google:completeAuth', async (_event, code: string) => {
+  try {
+    if (!googleAuthService) {
+      throw new Error('Google auth service not initialized');
+    }
+
+    console.log('[Google] Completing authorization with code');
+    await googleAuthService.completeAuthorization(code);
+    console.log('[Google] Authorization completed successfully');
+
+    return { success: true };
+  } catch (error: any) {
+    console.error('[Google] Error completing authorization:', error);
+    throw new Error(`Failed to complete Google authorization: ${error.message}`);
+  }
+});
+
+ipcMain.handle('google:disconnect', async () => {
+  try {
+    if (!googleAuthService) {
+      throw new Error('Google auth service not initialized');
+    }
+
+    console.log('[Google] Disconnecting account');
+    await googleAuthService.disconnect();
+    console.log('[Google] Disconnected successfully');
+
+    return { success: true };
+  } catch (error: any) {
+    console.error('[Google] Error disconnecting:', error);
+    throw error;
+  }
+});
+
+ipcMain.handle('google:getAuthStatus', async () => {
+  try {
+    if (!googleAuthService) {
+      return { isAuthenticated: false };
+    }
+
+    return await googleAuthService.getAuthStatus();
+  } catch (error: any) {
+    console.error('[Google] Error checking auth status:', error);
+    return { isAuthenticated: false };
+  }
+});
+
 // Notification handlers
 ipcMain.handle('notification:show', async (_event, options: { title: string, body: string, silent?: boolean, urgency?: string }) => {
   try {
@@ -944,7 +1006,11 @@ function scheduleMidnightPlateClear(): void {
 
 app.whenReady().then(async () => {
   // Initialize database
-  initDatabase();
+  const db = initDatabase();
+
+  // Initialize Google Auth Service
+  googleAuthService = new GoogleAuthService(db);
+  console.log('[Google] Auth service initialized');
 
   // Start REST API server
   await startApiServer(3456);

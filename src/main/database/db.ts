@@ -337,6 +337,9 @@ export function initDatabase(): DatabaseSync {
   // Apply Scheduled Notifications migration
   applyScheduledNotificationsMigration(db);
 
+  // Apply Google Calendar Sync migration
+  applyGoogleCalendarSyncMigration(db);
+
   console.log('Database initialized successfully');
 
   return db;
@@ -509,6 +512,110 @@ function applyScheduledNotificationsMigration(db: DatabaseSync): void {
     console.log('Scheduled Notifications migration completed successfully');
   } catch (error) {
     console.error('Error applying Scheduled Notifications migration:', error);
+    throw error;
+  }
+}
+
+function applyGoogleCalendarSyncMigration(db: DatabaseSync): void {
+  // Check if migration already applied
+  const migrationCheck = db.prepare(`
+    SELECT 1 FROM _migration_log WHERE migration_name = 'add_google_calendar_sync'
+  `);
+
+  const migrationExists = migrationCheck.get();
+
+  if (migrationExists) {
+    console.log('Google Calendar Sync migration already applied');
+    return;
+  }
+
+  try {
+    console.log('Applying Google Calendar Sync migration...');
+
+    // Check if calendar_sync_mappings table exists
+    const tableCheck = db.prepare(`
+      SELECT name FROM sqlite_master
+      WHERE type='table' AND name='calendar_sync_mappings'
+    `);
+
+    if (!tableCheck.get()) {
+      // Create calendar_sync_mappings table
+      db.exec(`
+        CREATE TABLE calendar_sync_mappings (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          todo_id INTEGER NOT NULL UNIQUE,
+          google_calendar_event_id TEXT,
+          google_tasks_task_id TEXT,
+          google_tasks_list_id TEXT,
+          last_synced_at DATETIME,
+          local_updated_at DATETIME,
+          google_updated_at DATETIME,
+          sync_enabled BOOLEAN DEFAULT 1,
+          FOREIGN KEY (todo_id) REFERENCES todos(id) ON DELETE CASCADE
+        )
+      `);
+      console.log('Created calendar_sync_mappings table');
+
+      // Create indexes
+      db.exec('CREATE INDEX IF NOT EXISTS idx_sync_mappings_todo ON calendar_sync_mappings(todo_id)');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_sync_mappings_event ON calendar_sync_mappings(google_calendar_event_id)');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_sync_mappings_task ON calendar_sync_mappings(google_tasks_task_id)');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_sync_mappings_enabled ON calendar_sync_mappings(sync_enabled)');
+      console.log('Created indexes for calendar_sync_mappings');
+    }
+
+    // Check if calendar_sync_log table exists
+    const logTableCheck = db.prepare(`
+      SELECT name FROM sqlite_master
+      WHERE type='table' AND name='calendar_sync_log'
+    `);
+
+    if (!logTableCheck.get()) {
+      // Create calendar_sync_log table
+      db.exec(`
+        CREATE TABLE calendar_sync_log (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          sync_type TEXT CHECK(sync_type IN ('full', 'incremental', 'manual')),
+          started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          completed_at DATETIME,
+          todos_synced INTEGER DEFAULT 0,
+          calendar_events_synced INTEGER DEFAULT 0,
+          tasks_synced INTEGER DEFAULT 0,
+          errors TEXT,
+          status TEXT CHECK(status IN ('success', 'failed', 'partial'))
+        )
+      `);
+      console.log('Created calendar_sync_log table');
+
+      // Create index for sync log queries
+      db.exec('CREATE INDEX IF NOT EXISTS idx_sync_log_started ON calendar_sync_log(started_at DESC)');
+      console.log('Created indexes for calendar_sync_log');
+    }
+
+    // Add Google sync settings with default values
+    const settingsToAdd = [
+      ['google_sync_enabled', 'false'],
+      ['google_sync_calendar_id', ''],
+      ['google_sync_tasklist_id', ''],
+      ['google_sync_completed_tasks', 'false'],
+      ['google_sync_interval_minutes', '10'],
+      ['google_last_sync_time', '']
+    ];
+
+    for (const [key, value] of settingsToAdd) {
+      const settingCheck = db.prepare('SELECT 1 FROM settings WHERE key = ?');
+      if (!settingCheck.get(key)) {
+        db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(key, value);
+        console.log(`Added setting: ${key}`);
+      }
+    }
+
+    // Log migration as completed
+    db.exec(`INSERT INTO _migration_log (migration_name) VALUES ('add_google_calendar_sync')`);
+
+    console.log('Google Calendar Sync migration completed successfully');
+  } catch (error) {
+    console.error('Error applying Google Calendar Sync migration:', error);
     throw error;
   }
 }

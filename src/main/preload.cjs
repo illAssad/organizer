@@ -14,6 +14,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     removeApiKey: () => ipcRenderer.invoke('claude:removeApiKey')
   },
 
+  // Google Calendar Integration
+  google: {
+    getAuthUrl: () => ipcRenderer.invoke('google:getAuthUrl'),
+    completeAuth: (code) => ipcRenderer.invoke('google:completeAuth', code),
+    disconnect: () => ipcRenderer.invoke('google:disconnect'),
+    getAuthStatus: () => ipcRenderer.invoke('google:getAuthStatus')
+  },
+
   // Notifications
   notifications: {
     show: (options) => ipcRenderer.invoke('notification:show', options),
