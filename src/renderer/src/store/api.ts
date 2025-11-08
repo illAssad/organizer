@@ -66,10 +66,53 @@ export interface MetricGoal {
   achieved_at?: string;
 }
 
+export interface GoogleCalendar {
+  id: string;
+  summary: string;
+  primary?: boolean;
+}
+
+export interface GoogleTaskList {
+  id: string;
+  title: string;
+}
+
+export interface GoogleSyncStatus {
+  enabled: boolean;
+  lastSync: string | null;
+  nextSync: string | null;
+  lastLog?: {
+    syncType: string;
+    startedAt: string;
+    completedAt: string;
+    todosSynced: number;
+    calendarEventsSynced: number;
+    tasksSynced: number;
+    status: string;
+    errors?: string;
+  } | null;
+}
+
+export interface GoogleSyncResult {
+  success: boolean;
+  todosSynced: number;
+  calendarEventsCreated: number;
+  calendarEventsUpdated: number;
+  tasksCreated: number;
+  tasksUpdated: number;
+  errors: string[];
+}
+
+export interface GoogleAuthStatus {
+  isAuthenticated: boolean;
+  email?: string;
+  expiresAt?: number;
+}
+
 export const todoApi = createApi({
   reducerPath: 'todoApi',
   baseQuery: fetchBaseQuery({ baseUrl: API_BASE }),
-  tagTypes: ['Todos', 'Categories', 'Plate', 'Metrics', 'MetricData', 'MetricGoals'],
+  tagTypes: ['Todos', 'Categories', 'Plate', 'Metrics', 'MetricData', 'MetricGoals', 'GoogleSync', 'GoogleAuth'],
   endpoints: (builder) => ({
     // Todo endpoints
     getTodoTree: builder.query<Todo[], void>({
@@ -318,6 +361,37 @@ export const todoApi = createApi({
         { type: 'MetricGoals', id: metricId },
       ],
     }),
+
+    // Google Calendar Integration endpoints
+    triggerGoogleSync: builder.mutation<GoogleSyncResult, void>({
+      query: () => ({
+        url: '/google/sync',
+        method: 'POST',
+      }),
+      invalidatesTags: ['GoogleSync', 'Todos'],
+    }),
+    getGoogleSyncStatus: builder.query<GoogleSyncStatus, void>({
+      query: () => '/google/sync/status',
+      providesTags: ['GoogleSync'],
+    }),
+    getGoogleCalendars: builder.query<GoogleCalendar[], void>({
+      query: () => '/google/calendars',
+    }),
+    getGoogleTaskLists: builder.query<GoogleTaskList[], void>({
+      query: () => '/google/tasklists',
+    }),
+    updateGoogleSettings: builder.mutation<{ success: boolean }, { [key: string]: string }>({
+      query: (settings) => ({
+        url: '/google/settings',
+        method: 'PUT',
+        body: settings,
+      }),
+      invalidatesTags: ['GoogleSync'],
+    }),
+    getGoogleSettings: builder.query<{ [key: string]: string }, void>({
+      query: () => '/google/settings',
+      providesTags: ['GoogleSync'],
+    }),
   }),
 });
 
@@ -353,4 +427,10 @@ export const {
   useCreateMetricGoalMutation,
   useUpdateMetricGoalMutation,
   useDeleteMetricGoalMutation,
+  useTriggerGoogleSyncMutation,
+  useGetGoogleSyncStatusQuery,
+  useGetGoogleCalendarsQuery,
+  useGetGoogleTaskListsQuery,
+  useUpdateGoogleSettingsMutation,
+  useGetGoogleSettingsQuery,
 } = todoApi;
