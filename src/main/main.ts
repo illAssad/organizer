@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, Notification, safeStorage } from 'electron';
+import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, Notification, safeStorage, screen } from 'electron';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import AutoLaunch from 'auto-launch';
@@ -183,7 +183,6 @@ function createPopupWindow(): void {
   });
 
   // Position in top-right corner
-  const { screen } = require('electron');
   const primaryDisplay = screen.getPrimaryDisplay();
   const { width, height } = primaryDisplay.workAreaSize;
   popupWindow.setPosition(width - 420, 20);
@@ -830,6 +829,7 @@ ipcMain.handle('google:authenticate', async () => {
 
     return await new Promise((resolve, reject) => {
       const authUrl = googleAuthService.getAuthorizationUrl();
+      let isResolved = false; // Track if we've already resolved/rejected
 
       // Create OAuth window
       const authWindow = new BrowserWindow({
@@ -838,6 +838,8 @@ ipcMain.handle('google:authenticate', async () => {
         show: true,
         modal: true,
         parent: mainWindow || undefined,
+        title: 'Sign in with Google',
+        autoHideMenuBar: true,
         webPreferences: {
           nodeIntegration: false,
           contextIsolation: true,
@@ -846,11 +848,15 @@ ipcMain.handle('google:authenticate', async () => {
 
       authWindow.loadURL(authUrl);
 
-      // Listen for navigation to catch the redirect
-      authWindow.webContents.on('will-redirect', async (_event, url) => {
+      // Function to handle successful code extraction
+      const handleAuthCode = async (url: string, source: string) => {
+        if (isResolved) return false; // Already handled
+
+        console.log(`[Google] Checking URL from ${source}:`, url);
         const code = googleAuthService.extractCodeFromUrl(url);
         if (code) {
-          console.log('[Google] Authorization code received');
+          console.log('[Google] Authorization code received from', source);
+          isResolved = true;
           authWindow.close();
 
           try {
@@ -861,30 +867,36 @@ ipcMain.handle('google:authenticate', async () => {
             console.error('[Google] Error completing authorization:', error);
             reject(new Error(`Failed to complete authorization: ${error.message}`));
           }
+          return true;
         }
+        return false;
+      };
+
+      // Listen for all navigation events
+      authWindow.webContents.on('will-redirect', async (_event, url) => {
+        await handleAuthCode(url, 'will-redirect');
       });
 
-      // Also listen for navigation events (some OAuth flows use navigation instead of redirect)
       authWindow.webContents.on('did-navigate', async (_event, url) => {
-        const code = googleAuthService.extractCodeFromUrl(url);
-        if (code) {
-          console.log('[Google] Authorization code received via navigation');
-          authWindow.close();
+        await handleAuthCode(url, 'did-navigate');
+      });
 
-          try {
-            await googleAuthService.completeAuthorization(code);
-            console.log('[Google] Authorization completed successfully');
-            resolve({ success: true });
-          } catch (error: any) {
-            console.error('[Google] Error completing authorization:', error);
-            reject(new Error(`Failed to complete authorization: ${error.message}`));
-          }
-        }
+      authWindow.webContents.on('did-navigate-in-page', async (_event, url) => {
+        await handleAuthCode(url, 'did-navigate-in-page');
+      });
+
+      // Also check URL changes
+      authWindow.webContents.on('did-finish-load', async () => {
+        const currentUrl = authWindow.webContents.getURL();
+        await handleAuthCode(currentUrl, 'did-finish-load');
       });
 
       // Handle window close
       authWindow.on('closed', () => {
-        reject(new Error('Authentication window was closed by user'));
+        if (!isResolved) {
+          isResolved = true;
+          reject(new Error('Authentication window was closed by user'));
+        }
       });
     });
   } catch (error: any) {

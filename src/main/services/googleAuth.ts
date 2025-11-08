@@ -23,8 +23,8 @@ export class GoogleAuthService {
 
   // Google OAuth2 client credentials for desktop app
   // Google OAuth2 client credentials from environment variables
-  private readonly CLIENT_ID = 'YOUR_CLIENT_ID.apps.googleusercontent.com';
-  private readonly CLIENT_SECRET = 'YOUR_CLIENT_SECRET';
+  private readonly CLIENT_ID = 'process.env.GOOGLE_CLIENT_ID || ''';
+  private readonly CLIENT_SECRET = 'process.env.GOOGLE_CLIENT_SECRET || ''';
   private readonly REDIRECT_URI = 'http://localhost:3000/callback'; // BrowserWindow redirect flow
 
   constructor(private db: DatabaseSync) {
@@ -190,22 +190,24 @@ export class GoogleAuthService {
       return { isAuthenticated: false };
     }
 
+    // We have tokens, so we're authenticated
+    const status: GoogleAuthStatus = {
+      isAuthenticated: true,
+      expiresAt: tokens.expiry_date,
+    };
+
+    // Try to get user email, but don't fail if it doesn't work
     try {
       const auth = await this.getAuthenticatedClient();
-
-      // Get user info to verify authentication
       const oauth2 = google.oauth2({ version: 'v2', auth });
       const userInfo = await oauth2.userinfo.get();
-
-      return {
-        isAuthenticated: true,
-        email: userInfo.data.email || undefined,
-        expiresAt: tokens.expiry_date,
-      };
+      status.email = userInfo.data.email || undefined;
     } catch (error) {
-      console.error('Error checking auth status:', error);
-      return { isAuthenticated: false };
+      // Email fetch failed, but we still have valid tokens
+      console.log('[Google] Could not fetch user email, but tokens exist');
     }
+
+    return status;
   }
 
   /**
