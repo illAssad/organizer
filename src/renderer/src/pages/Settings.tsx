@@ -13,7 +13,11 @@ import {
   Select,
   InputNumber,
   Modal,
-  App
+  App,
+  Steps,
+  Result,
+  Tag,
+  Tooltip
 } from 'antd';
 import {
   SaveOutlined,
@@ -23,10 +27,21 @@ import {
   SettingOutlined,
   ExclamationCircleOutlined,
   DatabaseOutlined,
-  BellOutlined
+  BellOutlined,
+  CalendarOutlined,
+  SyncOutlined
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
-import { useGetCategoriesQuery } from '../store/api';
+import {
+  useGetCategoriesQuery,
+  useGetGoogleSyncStatusQuery,
+  useGetGoogleCalendarsQuery,
+  useGetGoogleTaskListsQuery,
+  useGetGoogleSettingsQuery,
+  useUpdateGoogleSettingsMutation,
+  useTriggerGoogleSyncMutation,
+  type GoogleAuthStatus,
+} from '../store/api';
 import AppNavigation from '../components/AppNavigation';
 
 const { Header, Content } = Layout;
@@ -45,9 +60,52 @@ export default function Settings() {
   const [saving, setSaving] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 
+  // Google Calendar integration state
+  const [googleAuth, setGoogleAuth] = useState<GoogleAuthStatus>({ isAuthenticated: false });
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authStep, setAuthStep] = useState(0); // 0: authorize, 1: enter code, 2: complete
+  const [authCode, setAuthCode] = useState('');
+  const [calendarId, setCalendarId] = useState('');
+  const [taskListId, setTaskListId] = useState('');
+  const [syncCompleted, setSyncCompleted] = useState(false);
+  const [syncInterval, setSyncInterval] = useState(10);
+
+  // RTK Query hooks for Google integration
+  const { data: syncStatus } = useGetGoogleSyncStatusQuery();
+  const { data: calendars = [] } = useGetGoogleCalendarsQuery(undefined, {
+    skip: !googleAuth.isAuthenticated,
+  });
+  const { data: taskLists = [] } = useGetGoogleTaskListsQuery(undefined, {
+    skip: !googleAuth.isAuthenticated,
+  });
+  const { data: settings = {} } = useGetGoogleSettingsQuery();
+  const [updateSettings] = useUpdateGoogleSettingsMutation();
+  const [triggerSync] = useTriggerGoogleSyncMutation();
+
   useEffect(() => {
     loadSettings();
   }, []);
+
+  // Load Google auth status
+  useEffect(() => {
+    const checkAuth = async () => {
+      if (window.electronAPI?.google) {
+        const status = await window.electronAPI.google.getAuthStatus();
+        setGoogleAuth(status);
+      }
+    };
+    checkAuth();
+  }, []);
+
+  // Load Google settings
+  useEffect(() => {
+    if (settings) {
+      setCalendarId(settings.google_sync_calendar_id || '');
+      setTaskListId(settings.google_sync_tasklist_id || '');
+      setSyncCompleted(settings.google_sync_completed_tasks === 'true');
+      setSyncInterval(parseInt(settings.google_sync_interval_minutes || '10'));
+    }
+  }, [settings]);
 
   const loadSettings = async () => {
     try {
@@ -272,6 +330,101 @@ export default function Settings() {
     }
   };
 
+  // Google Calendar Integration handlers
+  const handleConnectGoogle = async () => {
+    if (!window.electronAPI?.google) {
+      messageApi.error('Google integration not available');
+      return;
+    }
+
+    try {
+      const { url } = await window.electronAPI.google.getAuthUrl();
+      setShowAuthModal(true);
+      setAuthStep(0);
+      // Open browser with URL
+      window.open(url, '_blank');
+      setAuthStep(1); // Move to code entry step
+    } catch (error) {
+      messageApi.error('Failed to get authorization URL');
+    }
+  };
+
+  const handleSubmitCode = async () => {
+    if (!window.electronAPI?.google) {
+      messageApi.error('Google integration not available');
+      return;
+    }
+
+    try {
+      await window.electronAPI.google.completeAuth(authCode);
+      setAuthStep(2);
+      messageApi.success('Connected to Google!');
+
+      // Reload auth status
+      const status = await window.electronAPI.google.getAuthStatus();
+      setGoogleAuth(status);
+
+      setTimeout(() => {
+        setShowAuthModal(false);
+        setAuthCode('');
+        setAuthStep(0);
+      }, 2000);
+    } catch (error: any) {
+      messageApi.error('Failed to complete authorization: ' + error.message);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    if (!window.electronAPI?.google) {
+      messageApi.error('Google integration not available');
+      return;
+    }
+
+    modal.confirm({
+      title: 'Disconnect Google Account?',
+      content: 'This will stop syncing your tasks with Google Calendar.',
+      okText: 'Disconnect',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await window.electronAPI.google.disconnect();
+          setGoogleAuth({ isAuthenticated: false });
+          messageApi.success('Disconnected from Google');
+        } catch (error) {
+          messageApi.error('Failed to disconnect');
+        }
+      },
+    });
+  };
+
+  const handleSaveGoogleSettings = async () => {
+    try {
+      await updateSettings({
+        google_sync_calendar_id: calendarId,
+        google_sync_tasklist_id: taskListId,
+        google_sync_completed_tasks: syncCompleted.toString(),
+        google_sync_interval_minutes: syncInterval.toString(),
+        google_sync_enabled: 'true',
+      }).unwrap();
+      messageApi.success('Settings saved');
+    } catch (error) {
+      messageApi.error('Failed to save settings');
+    }
+  };
+
+  const handleManualSync = async () => {
+    try {
+      const result = await triggerSync().unwrap();
+      if (result.success) {
+        messageApi.success(`Synced ${result.todosSynced} tasks`);
+      } else {
+        messageApi.warning(`Sync completed with errors: ${result.errors.join(', ')}`);
+      }
+    } catch (error) {
+      messageApi.error('Failed to sync');
+    }
+  };
+
   return (
     <Layout className="settings-container">
       <Header className="app-header">
@@ -327,6 +480,100 @@ export default function Settings() {
               )}
             </Space>
           </Form>
+
+          <Divider />
+
+          {/* Google Calendar Integration */}
+          <Title level={4}>
+            <CalendarOutlined /> Google Calendar & Tasks Sync
+          </Title>
+          <Paragraph type="secondary">
+            Sync your tasks with Google Calendar and Google Tasks automatically.
+          </Paragraph>
+
+          {!googleAuth.isAuthenticated ? (
+            // Not Connected State
+            <Space direction="vertical" style={{ width: '100%', marginBottom: 24 }}>
+              <Paragraph>
+                Connect your Google account to enable bidirectional sync between Sticky Todo and Google Calendar/Tasks.
+              </Paragraph>
+              <Button type="primary" onClick={handleConnectGoogle}>
+                Connect Google Account
+              </Button>
+            </Space>
+          ) : (
+            // Connected State
+            <Space direction="vertical" style={{ width: '100%', gap: 16, marginBottom: 24 }}>
+              <div>
+                <span style={{ color: '#52c41a', fontWeight: 'bold' }}>✓ Connected to Google</span>
+                {googleAuth.email && <span style={{ color: '#8c8c8c', marginLeft: 8 }}>({googleAuth.email})</span>}
+              </div>
+
+              {syncStatus && syncStatus.lastSync && (
+                <div>
+                  <span style={{ color: '#8c8c8c' }}>Last synced: {new Date(syncStatus.lastSync).toLocaleString()}</span>
+                </div>
+              )}
+
+              <Form layout="vertical">
+                <Form.Item label="Calendar">
+                  <Select
+                    value={calendarId}
+                    onChange={setCalendarId}
+                    placeholder="Select calendar"
+                    loading={!calendars.length && googleAuth.isAuthenticated}
+                  >
+                    {calendars.map((cal) => (
+                      <Option key={cal.id} value={cal.id}>
+                        {cal.summary} {cal.primary && '(Primary)'}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+
+                <Form.Item label="Task List">
+                  <Select
+                    value={taskListId}
+                    onChange={setTaskListId}
+                    placeholder="Select task list"
+                    loading={!taskLists.length && googleAuth.isAuthenticated}
+                  >
+                    {taskLists.map((list) => (
+                      <Option key={list.id} value={list.id}>
+                        {list.title}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+
+                <Form.Item label="Sync Completed Tasks">
+                  <Switch checked={syncCompleted} onChange={setSyncCompleted} />
+                </Form.Item>
+
+                <Form.Item label="Auto-sync Interval (minutes)">
+                  <InputNumber
+                    min={5}
+                    max={60}
+                    value={syncInterval}
+                    onChange={(val) => setSyncInterval(val || 10)}
+                    style={{ width: '100%' }}
+                  />
+                </Form.Item>
+              </Form>
+
+              <Space>
+                <Button type="primary" onClick={handleSaveGoogleSettings} icon={<SaveOutlined />}>
+                  Save Settings
+                </Button>
+                <Button onClick={handleManualSync} icon={<SyncOutlined />}>
+                  Sync Now
+                </Button>
+                <Button danger onClick={handleDisconnect}>
+                  Disconnect
+                </Button>
+              </Space>
+            </Space>
+          )}
 
           <Divider />
 
@@ -552,6 +799,59 @@ export default function Settings() {
           </Paragraph>
         </Card>
       </Content>
+
+      {/* OAuth Modal */}
+      <Modal
+        title="Connect to Google"
+        open={showAuthModal}
+        onCancel={() => setShowAuthModal(false)}
+        footer={null}
+        width={500}
+      >
+        <Steps current={authStep} style={{ marginBottom: 24 }}>
+          <Steps.Step title="Authorize" />
+          <Steps.Step title="Enter Code" />
+          <Steps.Step title="Complete" />
+        </Steps>
+
+        {authStep === 0 && (
+          <div>
+            <Paragraph>
+              A browser window will open. Please authorize Sticky Todo to access your Google Calendar and Tasks.
+            </Paragraph>
+          </div>
+        )}
+
+        {authStep === 1 && (
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <Paragraph>
+              After authorizing in your browser, copy the code and paste it below:
+            </Paragraph>
+            <Input.TextArea
+              rows={3}
+              value={authCode}
+              onChange={(e) => setAuthCode(e.target.value)}
+              placeholder="Paste authorization code here..."
+            />
+            <Button
+              type="primary"
+              onClick={handleSubmitCode}
+              disabled={!authCode}
+              style={{ width: '100%' }}
+            >
+              Submit Code
+            </Button>
+          </Space>
+        )}
+
+        {authStep === 2 && (
+          <Result
+            status="success"
+            title="Successfully Connected!"
+            subTitle="Your Google account is now linked to Sticky Todo."
+          />
+        )}
+      </Modal>
     </Layout>
   );
 }

@@ -1,6 +1,6 @@
 # Google Calendar Integration - Implementation Status
 
-## ✅ Completed (Phases 1-5)
+## ✅ Completed (Phases 1-7)
 
 ### Phase 1: OAuth Foundation
 - ✅ Installed `googleapis` package
@@ -38,17 +38,32 @@
 - ✅ Cache invalidation strategies
 - ✅ Exported hooks for React components
 
+### Phase 6: Settings UI
+- ✅ Added Google Calendar Integration section to Settings.tsx
+- ✅ Implemented OAuth modal with 3-step flow
+- ✅ Added calendar/task list selection dropdowns
+- ✅ Added sync settings (completed tasks toggle, interval slider)
+- ✅ Added manual sync button and disconnect button
+- ✅ Imported required components (Steps, Result, CalendarOutlined, SyncOutlined)
+
+### Phase 7: Sync Status Indicators
+- ✅ Added `/api/google/sync-mappings` endpoint
+- ✅ Added sync status badge to TodoCard.tsx
+- ✅ Added sync status badge to CompactTodoRow.tsx
+- ✅ Implemented sync mappings query in Main.tsx
+- ✅ Display CloudSyncOutlined icon for synced todos
+
 ---
 
-## 🚧 Remaining Work (Phases 6-7)
+## 🚧 Remaining Work
 
-### Phase 6: Settings UI
+### Configuration
+
+**Status**: ✅ COMPLETED
 
 **Location**: `src/renderer/src/pages/Settings.tsx`
 
-**What to Add**: Google Calendar Integration section after Claude API section
-
-**Required Components**:
+**Implementation Details**:
 
 1. **State Management**:
 ```typescript
@@ -345,13 +360,11 @@ import {
 
 ---
 
-### Phase 7: Sync Status Indicators
+## 📋 Implementation Reference (For Historical Context)
 
-**Files to Modify**:
-- `src/renderer/src/components/TodoCard.tsx`
-- `src/renderer/src/components/CompactTodoRow.tsx`
+The sections below contain the original implementation guide that was used to build Phases 6-7. They are kept for reference.
 
-**What to Add**:
+### Phase 6 Implementation Details
 
 1. **Query for Sync Mappings** (add to main.tsx or wherever todos are displayed):
 ```typescript
@@ -453,12 +466,17 @@ Once UI is complete:
 
 ## 🚀 Next Steps
 
-1. Add Settings UI components (Phase 6)
-2. Add sync status indicators (Phase 7)
-3. Get Google OAuth credentials
+1. ✅ ~~Add Settings UI components (Phase 6)~~
+2. ✅ ~~Add sync status indicators (Phase 7)~~
+3. **Get Google OAuth credentials** (Required for functionality)
+   - Go to [Google Cloud Console](https://console.cloud.google.com/)
+   - Create a new project or select existing
+   - Enable Google Calendar API and Google Tasks API
+   - Create OAuth 2.0 credentials for "Desktop App"
+   - Update `src/main/services/googleAuth.ts` with CLIENT_ID and CLIENT_SECRET
 4. Test full flow
-5. Add error handling UI
-6. Consider adding sync conflict resolution UI
-7. Add sync history view
+5. (Optional) Add error handling UI enhancements
+6. (Optional) Add sync conflict resolution UI
+7. (Optional) Add sync history view
 
-The foundation is complete and robust - just needs the UI layer to make it user-accessible!
+**The Google Calendar integration is now fully implemented!** All phases complete. Only configuration of OAuth credentials is required to make it functional.

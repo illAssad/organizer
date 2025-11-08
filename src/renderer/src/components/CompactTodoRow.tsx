@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Tag, Button, Space } from 'antd';
-import { CheckOutlined, EyeOutlined, PlusCircleOutlined } from '@ant-design/icons';
+import { Tag, Button, Space, Tooltip } from 'antd';
+import { CheckOutlined, EyeOutlined, PlusCircleOutlined, CloudSyncOutlined } from '@ant-design/icons';
 import { useDraggable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import dayjs from 'dayjs';
@@ -37,6 +37,7 @@ interface CompactTodoRowProps {
   onAddToPlate?: (todoId: number) => void;
   level?: number;
   isHighlighted?: boolean;
+  isSynced?: boolean;
 }
 
 const CompactTodoRow: React.FC<CompactTodoRowProps> = ({
@@ -46,7 +47,8 @@ const CompactTodoRow: React.FC<CompactTodoRowProps> = ({
   onComplete,
   onAddToPlate,
   level = 0,
-  isHighlighted = false
+  isHighlighted = false,
+  isSynced = false
 }) => {
   const [isHovered, setIsHovered] = useState(false);
 
@@ -149,6 +151,12 @@ const CompactTodoRow: React.FC<CompactTodoRowProps> = ({
           >
             P{todo.priority || 0}
           </Tag>
+
+          {isSynced && (
+            <Tooltip title="Synced with Google Calendar">
+              <CloudSyncOutlined style={{ color: '#1890ff', fontSize: '14px', marginLeft: '8px' }} />
+            </Tooltip>
+          )}
         </div>
 
         {/* Actions (visible on hover) */}
@@ -215,6 +223,7 @@ const CompactTodoRow: React.FC<CompactTodoRowProps> = ({
               onAddToPlate={onAddToPlate}
               level={level + 1}
               isHighlighted={false}
+              isSynced={false}
             />
           ))}
         </div>

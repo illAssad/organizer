@@ -1297,6 +1297,22 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
     }
   });
 
+  // Get sync mappings
+  server.get('/api/google/sync-mappings', async () => {
+    try {
+      const db = getDatabase();
+      const stmt = db.prepare(`
+        SELECT todo_id, google_calendar_event_id, google_tasks_task_id, last_synced_at
+        FROM calendar_sync_mappings
+        WHERE sync_enabled = 1
+      `);
+      const mappings = stmt.all();
+      return mappings;
+    } catch (error: any) {
+      return { error: error.message };
+    }
+  });
+
   // Start server
   try {
     await server.listen({ port, host: '127.0.0.1' });

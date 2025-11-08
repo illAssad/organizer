@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Card, Tag, Button, Space, Tooltip } from 'antd';
-import { CheckOutlined, EyeOutlined, DownOutlined, RightOutlined, LinkOutlined, LockOutlined, PlusCircleOutlined } from '@ant-design/icons';
+import { CheckOutlined, EyeOutlined, DownOutlined, RightOutlined, LinkOutlined, LockOutlined, PlusCircleOutlined, CloudSyncOutlined } from '@ant-design/icons';
 import { useDraggable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import dayjs from 'dayjs';
@@ -37,6 +37,7 @@ interface TodoCardProps {
   onAddToPlate?: (todoId: number) => void;
   level?: number;
   isHighlighted?: boolean;
+  isSynced?: boolean;
 }
 
 const TodoCard: React.FC<TodoCardProps> = ({
@@ -46,7 +47,8 @@ const TodoCard: React.FC<TodoCardProps> = ({
   onComplete,
   onAddToPlate,
   level = 0,
-  isHighlighted = false
+  isHighlighted = false,
+  isSynced = false
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [dependencyCount, setDependencyCount] = useState(0);
@@ -272,6 +274,19 @@ const TodoCard: React.FC<TodoCardProps> = ({
               </span>
             </div>
           )}
+
+          {isSynced && (
+            <div className="metadata-item">
+              <span className="metadata-label">Sync:</span>
+              <span className="metadata-value">
+                <Tooltip title="Synced with Google Calendar">
+                  <Tag color="blue" icon={<CloudSyncOutlined />} style={{ margin: 0, fontSize: '11px' }}>
+                    Synced
+                  </Tag>
+                </Tooltip>
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Children Expandable Section */}
@@ -297,6 +312,7 @@ const TodoCard: React.FC<TodoCardProps> = ({
             <TodoCard
               key={child.id}
               todo={child}
+              isSynced={false}
               category={category}
               onView={onView}
               onComplete={onComplete}

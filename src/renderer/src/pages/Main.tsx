@@ -59,6 +59,26 @@ export default function Main() {
   const [addToPlate] = useAddToPlateMutation();
   const [removeFromPlate] = useRemoveFromPlateMutation();
 
+  // Fetch sync mappings for Google Calendar sync status
+  const [syncMappings, setSyncMappings] = useState<any[]>([]);
+  useEffect(() => {
+    const fetchSyncMappings = async () => {
+      try {
+        const response = await fetch('http://localhost:3456/api/google/sync-mappings');
+        const data = await response.json();
+        setSyncMappings(data);
+      } catch (error) {
+        console.error('Failed to fetch sync mappings:', error);
+      }
+    };
+    fetchSyncMappings();
+  }, []);
+
+  // Create lookup set for synced todo IDs
+  const syncedTodoIds = useMemo(() => {
+    return new Set(syncMappings.map((m: any) => m.todo_id));
+  }, [syncMappings]);
+
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
@@ -448,6 +468,7 @@ export default function Main() {
                                 onComplete={handleCompleteTodo}
                                 onAddToPlate={handleAddToPlate}
                                 isHighlighted={highlightedTodoId === todo.id}
+                                isSynced={syncedTodoIds.has(todo.id)}
                               />
                             </div>
                           );
