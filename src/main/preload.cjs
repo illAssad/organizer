@@ -16,8 +16,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Google Calendar Integration
   google: {
-    getAuthUrl: () => ipcRenderer.invoke('google:getAuthUrl'),
-    completeAuth: (code) => ipcRenderer.invoke('google:completeAuth', code),
+    authenticate: () => ipcRenderer.invoke('google:authenticate'),
     disconnect: () => ipcRenderer.invoke('google:disconnect'),
     getAuthStatus: () => ipcRenderer.invoke('google:getAuthStatus')
   },

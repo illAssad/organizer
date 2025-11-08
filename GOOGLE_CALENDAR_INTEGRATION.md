@@ -4,9 +4,10 @@
 
 ### Phase 1: OAuth Foundation
 - ✅ Installed `googleapis` package
-- ✅ Created `GoogleAuthService` with manual code entry flow
+- ✅ Created `GoogleAuthService` with BrowserWindow OAuth flow
 - ✅ Implemented secure token storage using `safeStorage`
-- ✅ Added IPC handlers (`google:getAuthUrl`, `google:completeAuth`, `google:disconnect`, `google:getAuthStatus`)
+- ✅ Added IPC handler (`google:authenticate`) that opens OAuth in BrowserWindow
+- ✅ Automatic URL interception to extract authorization code
 - ✅ Exposed Google APIs through preload script
 
 ### Phase 2: Database Schema
@@ -40,11 +41,11 @@
 
 ### Phase 6: Settings UI
 - ✅ Added Google Calendar Integration section to Settings.tsx
-- ✅ Implemented OAuth modal with 3-step flow
+- ✅ Implemented one-click OAuth with BrowserWindow (no manual code entry!)
 - ✅ Added calendar/task list selection dropdowns
 - ✅ Added sync settings (completed tasks toggle, interval slider)
 - ✅ Added manual sync button and disconnect button
-- ✅ Imported required components (Steps, Result, CalendarOutlined, SyncOutlined)
+- ✅ Clean UX with loading states during authentication
 
 ### Phase 7: Sync Status Indicators
 - ✅ Added `/api/google/sync-mappings` endpoint
@@ -412,7 +413,9 @@ Before this will work, you need to:
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)
 2. Create a new project (or select existing)
 3. Enable Google Calendar API and Google Tasks API
-4. Create OAuth 2.0 credentials for "Desktop App"
+4. Create OAuth 2.0 credentials:
+   - Application type: **Desktop App** (not Web Application)
+   - Add authorized redirect URI: `http://localhost:3000/callback`
 5. Update `src/main/services/googleAuth.ts`:
    ```typescript
    private readonly CLIENT_ID = 'YOUR_ACTUAL_CLIENT_ID.apps.googleusercontent.com';
@@ -443,15 +446,18 @@ Once UI is complete:
 ## 🎯 Architecture Summary
 
 **Flow**:
-1. User connects Google account (OAuth manual code flow)
-2. Tokens stored encrypted in database
-3. User selects calendar and task list
-4. User enables sync and sets interval
-5. Background service syncs every N minutes
-6. Only todos with `due_date` are synced
-7. Each todo creates both a Calendar event AND a Task
-8. Changes in either system propagate back
-9. Latest timestamp wins conflicts
+1. User clicks "Connect Google Account" button
+2. BrowserWindow opens with Google OAuth consent screen
+3. User authorizes Sticky Todo
+4. Authorization code automatically intercepted from redirect URL
+5. Window closes and tokens stored encrypted in database
+6. User selects calendar and task list
+7. User enables sync and sets interval
+8. Background service syncs every N minutes
+9. Only todos with `due_date` are synced
+10. Each todo creates both a Calendar event AND a Task
+11. Changes in either system propagate back
+12. Latest timestamp wins conflicts
 
 **Key Files**:
 - `src/main/services/googleAuth.ts` - OAuth & token management

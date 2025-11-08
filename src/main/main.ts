@@ -817,32 +817,79 @@ ipcMain.handle('claude:removeApiKey', async () => {
 });
 
 // Google Calendar Integration handlers
-ipcMain.handle('google:getAuthUrl', async () => {
+
+/**
+ * Authenticate with Google using a BrowserWindow OAuth flow
+ * Opens a new window, intercepts the redirect URL, and completes authentication automatically
+ */
+ipcMain.handle('google:authenticate', async () => {
   try {
     if (!googleAuthService) {
       throw new Error('Google auth service not initialized');
     }
-    return { url: googleAuthService.getAuthorizationUrl() };
+
+    return await new Promise((resolve, reject) => {
+      const authUrl = googleAuthService.getAuthorizationUrl();
+
+      // Create OAuth window
+      const authWindow = new BrowserWindow({
+        width: 500,
+        height: 700,
+        show: true,
+        modal: true,
+        parent: mainWindow || undefined,
+        webPreferences: {
+          nodeIntegration: false,
+          contextIsolation: true,
+        },
+      });
+
+      authWindow.loadURL(authUrl);
+
+      // Listen for navigation to catch the redirect
+      authWindow.webContents.on('will-redirect', async (_event, url) => {
+        const code = googleAuthService.extractCodeFromUrl(url);
+        if (code) {
+          console.log('[Google] Authorization code received');
+          authWindow.close();
+
+          try {
+            await googleAuthService.completeAuthorization(code);
+            console.log('[Google] Authorization completed successfully');
+            resolve({ success: true });
+          } catch (error: any) {
+            console.error('[Google] Error completing authorization:', error);
+            reject(new Error(`Failed to complete authorization: ${error.message}`));
+          }
+        }
+      });
+
+      // Also listen for navigation events (some OAuth flows use navigation instead of redirect)
+      authWindow.webContents.on('did-navigate', async (_event, url) => {
+        const code = googleAuthService.extractCodeFromUrl(url);
+        if (code) {
+          console.log('[Google] Authorization code received via navigation');
+          authWindow.close();
+
+          try {
+            await googleAuthService.completeAuthorization(code);
+            console.log('[Google] Authorization completed successfully');
+            resolve({ success: true });
+          } catch (error: any) {
+            console.error('[Google] Error completing authorization:', error);
+            reject(new Error(`Failed to complete authorization: ${error.message}`));
+          }
+        }
+      });
+
+      // Handle window close
+      authWindow.on('closed', () => {
+        reject(new Error('Authentication window was closed by user'));
+      });
+    });
   } catch (error: any) {
-    console.error('[Google] Error getting auth URL:', error);
+    console.error('[Google] Error during authentication:', error);
     throw error;
-  }
-});
-
-ipcMain.handle('google:completeAuth', async (_event, code: string) => {
-  try {
-    if (!googleAuthService) {
-      throw new Error('Google auth service not initialized');
-    }
-
-    console.log('[Google] Completing authorization with code');
-    await googleAuthService.completeAuthorization(code);
-    console.log('[Google] Authorization completed successfully');
-
-    return { success: true };
-  } catch (error: any) {
-    console.error('[Google] Error completing authorization:', error);
-    throw new Error(`Failed to complete Google authorization: ${error.message}`);
   }
 });
 

@@ -13,11 +13,7 @@ import {
   Select,
   InputNumber,
   Modal,
-  App,
-  Steps,
-  Result,
-  Tag,
-  Tooltip
+  App
 } from 'antd';
 import {
   SaveOutlined,
@@ -62,9 +58,7 @@ export default function Settings() {
 
   // Google Calendar integration state
   const [googleAuth, setGoogleAuth] = useState<GoogleAuthStatus>({ isAuthenticated: false });
-  const [showAuthModal, setShowAuthModal] = useState(false);
-  const [authStep, setAuthStep] = useState(0); // 0: authorize, 1: enter code, 2: complete
-  const [authCode, setAuthCode] = useState('');
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [calendarId, setCalendarId] = useState('');
   const [taskListId, setTaskListId] = useState('');
   const [syncCompleted, setSyncCompleted] = useState(false);
@@ -338,39 +332,17 @@ export default function Settings() {
     }
 
     try {
-      const { url } = await window.electronAPI.google.getAuthUrl();
-      setShowAuthModal(true);
-      setAuthStep(0);
-      // Open browser with URL
-      window.open(url, '_blank');
-      setAuthStep(1); // Move to code entry step
-    } catch (error) {
-      messageApi.error('Failed to get authorization URL');
-    }
-  };
-
-  const handleSubmitCode = async () => {
-    if (!window.electronAPI?.google) {
-      messageApi.error('Google integration not available');
-      return;
-    }
-
-    try {
-      await window.electronAPI.google.completeAuth(authCode);
-      setAuthStep(2);
+      setIsAuthenticating(true);
+      await window.electronAPI.google.authenticate();
       messageApi.success('Connected to Google!');
 
       // Reload auth status
       const status = await window.electronAPI.google.getAuthStatus();
       setGoogleAuth(status);
-
-      setTimeout(() => {
-        setShowAuthModal(false);
-        setAuthCode('');
-        setAuthStep(0);
-      }, 2000);
     } catch (error: any) {
-      messageApi.error('Failed to complete authorization: ' + error.message);
+      messageApi.error('Failed to connect: ' + error.message);
+    } finally {
+      setIsAuthenticating(false);
     }
   };
 
@@ -497,8 +469,12 @@ export default function Settings() {
               <Paragraph>
                 Connect your Google account to enable bidirectional sync between Sticky Todo and Google Calendar/Tasks.
               </Paragraph>
-              <Button type="primary" onClick={handleConnectGoogle}>
-                Connect Google Account
+              <Button
+                type="primary"
+                onClick={handleConnectGoogle}
+                loading={isAuthenticating}
+              >
+                {isAuthenticating ? 'Connecting...' : 'Connect Google Account'}
               </Button>
             </Space>
           ) : (
@@ -799,59 +775,6 @@ export default function Settings() {
           </Paragraph>
         </Card>
       </Content>
-
-      {/* OAuth Modal */}
-      <Modal
-        title="Connect to Google"
-        open={showAuthModal}
-        onCancel={() => setShowAuthModal(false)}
-        footer={null}
-        width={500}
-      >
-        <Steps current={authStep} style={{ marginBottom: 24 }}>
-          <Steps.Step title="Authorize" />
-          <Steps.Step title="Enter Code" />
-          <Steps.Step title="Complete" />
-        </Steps>
-
-        {authStep === 0 && (
-          <div>
-            <Paragraph>
-              A browser window will open. Please authorize Sticky Todo to access your Google Calendar and Tasks.
-            </Paragraph>
-          </div>
-        )}
-
-        {authStep === 1 && (
-          <Space direction="vertical" style={{ width: '100%' }}>
-            <Paragraph>
-              After authorizing in your browser, copy the code and paste it below:
-            </Paragraph>
-            <Input.TextArea
-              rows={3}
-              value={authCode}
-              onChange={(e) => setAuthCode(e.target.value)}
-              placeholder="Paste authorization code here..."
-            />
-            <Button
-              type="primary"
-              onClick={handleSubmitCode}
-              disabled={!authCode}
-              style={{ width: '100%' }}
-            >
-              Submit Code
-            </Button>
-          </Space>
-        )}
-
-        {authStep === 2 && (
-          <Result
-            status="success"
-            title="Successfully Connected!"
-            subTitle="Your Google account is now linked to Sticky Todo."
-          />
-        )}
-      </Modal>
     </Layout>
   );
 }

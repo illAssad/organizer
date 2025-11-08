@@ -25,7 +25,7 @@ export class GoogleAuthService {
   // Google OAuth2 client credentials from environment variables
   private readonly CLIENT_ID = 'YOUR_CLIENT_ID.apps.googleusercontent.com';
   private readonly CLIENT_SECRET = 'YOUR_CLIENT_SECRET';
-  private readonly REDIRECT_URI = 'urn:ietf:wg:oauth:2.0:oob'; // Manual code entry flow
+  private readonly REDIRECT_URI = 'http://localhost:3000/callback'; // BrowserWindow redirect flow
 
   constructor(private db: DatabaseSync) {
     this.oauth2Client = new google.auth.OAuth2(
@@ -36,7 +36,7 @@ export class GoogleAuthService {
   }
 
   /**
-   * Generate OAuth2 authorization URL for manual code entry flow
+   * Generate OAuth2 authorization URL for BrowserWindow flow
    */
   public getAuthorizationUrl(): string {
     return this.oauth2Client.generateAuthUrl({
@@ -44,6 +44,18 @@ export class GoogleAuthService {
       scope: this.SCOPES,
       prompt: 'consent', // Force consent screen to ensure refresh token
     });
+  }
+
+  /**
+   * Extract authorization code from redirect URL
+   */
+  public extractCodeFromUrl(url: string): string | null {
+    try {
+      const urlObj = new URL(url);
+      return urlObj.searchParams.get('code');
+    } catch {
+      return null;
+    }
   }
 
   /**
