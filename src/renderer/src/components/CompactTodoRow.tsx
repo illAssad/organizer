@@ -36,6 +36,7 @@ interface CompactTodoRowProps {
   onComplete: (todo: Todo) => void;
   onAddToPlate?: (todoId: number) => void;
   level?: number;
+  isHighlighted?: boolean;
 }
 
 const CompactTodoRow: React.FC<CompactTodoRowProps> = ({
@@ -44,7 +45,8 @@ const CompactTodoRow: React.FC<CompactTodoRowProps> = ({
   onView,
   onComplete,
   onAddToPlate,
-  level = 0
+  level = 0,
+  isHighlighted = false
 }) => {
   const [isHovered, setIsHovered] = useState(false);
 
@@ -111,7 +113,12 @@ const CompactTodoRow: React.FC<CompactTodoRowProps> = ({
       style={{
         ...dragStyle,
         marginLeft: level * 24,
-        borderLeft: `3px solid ${getStatusColor()}`
+        borderLeft: `3px solid ${getStatusColor()}`,
+        ...(isHighlighted ? {
+          border: '2px solid #1890ff',
+          boxShadow: '0 4px 12px rgba(24, 144, 255, 0.3)',
+          transition: 'all 0.3s ease'
+        } : {})
       }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
@@ -207,6 +214,7 @@ const CompactTodoRow: React.FC<CompactTodoRowProps> = ({
               onComplete={onComplete}
               onAddToPlate={onAddToPlate}
               level={level + 1}
+              isHighlighted={false}
             />
           ))}
         </div>

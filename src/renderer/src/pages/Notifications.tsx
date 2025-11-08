@@ -8,12 +8,14 @@ import {
   Space,
   Spin,
   Empty,
+  Button,
   App
 } from 'antd';
 import {
   BellOutlined,
   ClockCircleOutlined,
-  CheckCircleOutlined
+  CheckCircleOutlined,
+  ReloadOutlined
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
@@ -41,6 +43,7 @@ export default function Notifications() {
   const [upcomingNotifications, setUpcomingNotifications] = useState<ScheduledNotification[]>([]);
   const [notificationHistory, setNotificationHistory] = useState<ScheduledNotification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [processing, setProcessing] = useState(false);
 
   useEffect(() => {
     loadNotifications();
@@ -71,6 +74,33 @@ export default function Notifications() {
       messageApi.error('Failed to load notifications');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleProcessAll = async () => {
+    setProcessing(true);
+    try {
+      const response = await fetch('http://localhost:3456/api/notifications/process-all', {
+        method: 'POST'
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to process todos');
+      }
+
+      const result = await response.json();
+
+      messageApi.success(
+        `Processed ${result.processed} todo(s), scheduled notifications for ${result.scheduled} todo(s)`
+      );
+
+      // Refresh notification lists
+      await loadNotifications();
+    } catch (error) {
+      console.error('Error processing todos:', error);
+      messageApi.error('Failed to process todos');
+    } finally {
+      setProcessing(false);
     }
   };
 
@@ -188,10 +218,20 @@ export default function Notifications() {
           justifyContent: 'space-between'
         }}
       >
-        <Title level={3} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <BellOutlined />
-          Notifications
-        </Title>
+        <Space>
+          <Title level={3} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <BellOutlined />
+            Notifications
+          </Title>
+          <Button
+            type="primary"
+            icon={<ReloadOutlined />}
+            onClick={handleProcessAll}
+            loading={processing}
+          >
+            Process All Todos
+          </Button>
+        </Space>
         <AppNavigation />
       </Header>
 

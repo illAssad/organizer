@@ -383,37 +383,42 @@ const TimelineView: React.FC = () => {
   return (
     <Layout style={{ minHeight: '100vh', background: '#f0f2f5' }}>
       <Header style={{
-        background: '#fff',
+        background: '#001529',
         padding: '0 24px',
         borderBottom: '1px solid #f0f0f0'
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-          <AppNavigation showTitle={false} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <AppNavigation />
+      </Header>
+
+      <Content style={{ padding: 24 }}>
+        {/* View Controls */}
+        <Card style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
             <Button
               icon={showFilters ? <UpOutlined /> : <DownOutlined />}
               onClick={() => setShowFilters(!showFilters)}
             >
               {showFilters ? 'Hide' : 'Show'} Filters
             </Button>
-            <Select
-              value={viewMode}
-              onChange={setViewMode}
-              style={{ width: 150 }}
-            >
-              <Option value={ViewMode.Hour}>Hour</Option>
-              <Option value={ViewMode.QuarterDay}>Quarter Day</Option>
-              <Option value={ViewMode.HalfDay}>Half Day</Option>
-              <Option value={ViewMode.Day}>Day</Option>
-              <Option value={ViewMode.Week}>Week</Option>
-              <Option value={ViewMode.Month}>Month</Option>
-              <Option value={ViewMode.Year}>Year</Option>
-            </Select>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Text strong>View Mode:</Text>
+              <Select
+                value={viewMode}
+                onChange={setViewMode}
+                style={{ width: 150 }}
+              >
+                <Option value={ViewMode.Hour}>Hour</Option>
+                <Option value={ViewMode.QuarterDay}>Quarter Day</Option>
+                <Option value={ViewMode.HalfDay}>Half Day</Option>
+                <Option value={ViewMode.Day}>Day</Option>
+                <Option value={ViewMode.Week}>Week</Option>
+                <Option value={ViewMode.Month}>Month</Option>
+                <Option value={ViewMode.Year}>Year</Option>
+              </Select>
+            </div>
           </div>
-        </div>
-      </Header>
+        </Card>
 
-      <Content style={{ padding: 24 }}>
         {/* Filter Toolbar */}
         {showFilters && (
           <Card style={{ marginBottom: 16 }}>

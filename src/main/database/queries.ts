@@ -1671,6 +1671,47 @@ export function markNotificationAsSent(notificationId: number): void {
 }
 
 /**
+ * Process all existing todos and create notifications for those with due dates
+ * This is useful for retroactively adding notifications to existing todos
+ */
+export function processAllTodosForNotifications(): { processed: number; scheduled: number } {
+  const db = getDatabase();
+
+  // Get all todos with due dates that are pending or in_progress
+  const stmt = db.prepare(`
+    SELECT id, due_date
+    FROM todos
+    WHERE due_date IS NOT NULL
+      AND status IN ('pending', 'in_progress')
+  `);
+
+  const todos = stmt.all() as Array<{ id: number; due_date: string }>;
+
+  let scheduledCount = 0;
+
+  console.log(`[processAllTodosForNotifications] Processing ${todos.length} todos...`);
+
+  for (const todo of todos) {
+    // Delete any existing unsent notifications
+    deleteNotificationsForTodo(todo.id);
+
+    // Schedule new notifications
+    const dueDateMs = new Date(todo.due_date).getTime();
+    const now = Date.now();
+
+    // Only schedule if due date is in the future
+    if (dueDateMs > now) {
+      scheduleNotificationsForTodo(todo.id, todo.due_date);
+      scheduledCount++;
+    }
+  }
+
+  console.log(`[processAllTodosForNotifications] Processed ${todos.length} todos, scheduled notifications for ${scheduledCount} todos`);
+
+  return { processed: todos.length, scheduled: scheduledCount };
+}
+
+/**
  * Get upcoming (unsent) notifications for UI display
  * Includes todo details
  */

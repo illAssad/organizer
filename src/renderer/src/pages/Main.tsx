@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   Layout,
   Button,
@@ -84,6 +84,8 @@ export default function Main() {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [highlightedTodoId, setHighlightedTodoId] = useState<number | null>(null);
+  const todoRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
   // Persist compact view preference
   useEffect(() => {
@@ -100,6 +102,55 @@ export default function Main() {
     window.addEventListener('todos-updated', handleTodosUpdated);
     return () => window.removeEventListener('todos-updated', handleTodosUpdated);
   }, []);
+
+  // Listen for new-todo-created events from ChatPanel
+  useEffect(() => {
+    const handleNewTodoCreated = (event: CustomEvent) => {
+      const todoId = event.detail.todoId;
+      console.log('Received new-todo-created event with ID:', todoId);
+      if (todoId) {
+        console.log('Setting highlighted todo ID to:', todoId);
+        setHighlightedTodoId(todoId);
+      }
+    };
+
+    window.addEventListener('new-todo-created', handleNewTodoCreated as EventListener);
+    return () => window.removeEventListener('new-todo-created', handleNewTodoCreated as EventListener);
+  }, []);
+
+  // Scroll to highlighted todo and expand its group if needed
+  useEffect(() => {
+    console.log('Scroll effect triggered. highlightedTodoId:', highlightedTodoId);
+    console.log('todoRefs.current has keys:', Array.from(todoRefs.current.keys()));
+
+    if (highlightedTodoId && todoRefs.current.has(highlightedTodoId)) {
+      console.log('Found ref for highlighted todo');
+      const element = todoRefs.current.get(highlightedTodoId);
+      if (element) {
+        console.log('Element found, scrolling into view');
+        // Find which group this todo belongs to and expand it
+        const groupElement = element.closest('.todo-group');
+        if (groupElement) {
+          const headerElement = groupElement.querySelector('.group-header');
+          if (headerElement) {
+            const groupName = headerElement.getAttribute('data-group-name');
+            if (groupName && !expandedGroups.has(groupName)) {
+              console.log('Expanding group:', groupName);
+              setExpandedGroups(prev => new Set([...prev, groupName]));
+            }
+          }
+        }
+
+        // Scroll into view after a small delay to ensure the group is expanded
+        setTimeout(() => {
+          console.log('Actually scrolling element into view');
+          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 100);
+      }
+    } else {
+      console.log('highlightedTodoId not found in refs or no highlightedTodoId');
+    }
+  }, [highlightedTodoId, todos, expandedGroups]);
 
   const handleCreateTodo = () => {
     // Create a new empty todo object for the modal
@@ -124,8 +175,12 @@ export default function Main() {
     try {
       if (id === 0) {
         // Creating new todo
-        await createTodo(updates).unwrap();
+        const result = await createTodo(updates).unwrap();
         message.success('Todo created successfully');
+        // Highlight the newly created todo
+        if (result && result.id) {
+          setHighlightedTodoId(result.id);
+        }
       } else {
         // Updating existing todo
         await updateTodo({ id, updates }).unwrap();
@@ -254,7 +309,7 @@ export default function Main() {
         <AppNavigation />
       </Header>
 
-      <Content className="app-content">
+      <Content className="app-content" style={{ paddingBottom: '100px' }}>
         {/* Today's Plate Widget */}
         <Row gutter={16} style={{ marginBottom: 16 }}>
           <Col span={24}>
@@ -376,14 +431,25 @@ export default function Main() {
                           const category = categories.find(c => c.id === todo.category_id);
                           const Component = isCompactView ? CompactTodoRow : TodoCard;
                           return (
-                            <Component
+                            <div
                               key={todo.id}
-                              todo={todo}
-                              category={category}
-                              onView={handleViewTodo}
-                              onComplete={handleCompleteTodo}
-                              onAddToPlate={handleAddToPlate}
-                            />
+                              ref={(el) => {
+                                if (el && todo.id) {
+                                  console.log('Setting ref for todo ID:', todo.id);
+                                  todoRefs.current.set(todo.id, el);
+                                }
+                              }}
+                              onMouseEnter={() => setHighlightedTodoId(null)}
+                            >
+                              <Component
+                                todo={todo}
+                                category={category}
+                                onView={handleViewTodo}
+                                onComplete={handleCompleteTodo}
+                                onAddToPlate={handleAddToPlate}
+                                isHighlighted={highlightedTodoId === todo.id}
+                              />
+                            </div>
                           );
                         })}
                       </div>

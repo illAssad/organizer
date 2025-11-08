@@ -15,6 +15,7 @@ const __dirname = dirname(__filename);
 let mainWindow: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
 let popupWindow: BrowserWindow | null = null;
+let loadingWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 
 // Auto-launch setup
@@ -25,9 +26,42 @@ const autoLauncher = new AutoLaunch({
 // Development mode check
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 
+function createLoadingWindow(): void {
+  loadingWindow = new BrowserWindow({
+    width: 400,
+    height: 500,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    resizable: false,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true
+    }
+  });
+
+  loadingWindow.loadFile(join(__dirname, 'loading.html'));
+  loadingWindow.center();
+  loadingWindow.show();
+
+  loadingWindow.on('closed', () => {
+    loadingWindow = null;
+  });
+}
+
+function closeLoadingWindow(): void {
+  if (loadingWindow && !loadingWindow.isDestroyed()) {
+    loadingWindow.close();
+    loadingWindow = null;
+  }
+}
+
 function createMainWindow(): void {
   const preloadPath = join(__dirname, 'preload.cjs');
   console.log('Preload path:', preloadPath);
+
+  // Show loading window first
+  createLoadingWindow();
 
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -45,13 +79,32 @@ function createMainWindow(): void {
 
   // Load the app
   if (isDev) {
-    mainWindow.loadURL('http://localhost:5173');
-    mainWindow.webContents.openDevTools();
+    // Wait for Vite dev server to be ready with retry logic
+    const loadDevServer = async (retries = 10, delay = 500) => {
+      for (let i = 0; i < retries; i++) {
+        try {
+          const response = await fetch('http://localhost:5173');
+          if (response.ok) {
+            console.log('Vite dev server is ready');
+            await mainWindow.loadURL('http://localhost:5173');
+            mainWindow.webContents.openDevTools();
+            return;
+          }
+        } catch (error) {
+          console.log(`Waiting for Vite dev server... (attempt ${i + 1}/${retries})`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+        }
+      }
+      console.error('Failed to connect to Vite dev server');
+      closeLoadingWindow();
+    };
+    loadDevServer();
   } else {
     mainWindow.loadFile(join(__dirname, '../dist/index.html'));
   }
 
   mainWindow.once('ready-to-show', () => {
+    closeLoadingWindow();
     mainWindow?.show();
   });
 

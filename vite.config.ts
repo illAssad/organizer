@@ -38,9 +38,11 @@ export default defineConfig({
           }
         },
         onstart(args) {
-          // Copy preload script without transformation
+          // Copy preload script and loading window without transformation
           const preloadSrc = resolve(__dirname, 'src/main/preload.cjs');
           const preloadDest = resolve(__dirname, 'dist-electron/preload.cjs');
+          const loadingSrc = resolve(__dirname, 'src/main/loading.html');
+          const loadingDest = resolve(__dirname, 'dist-electron/loading.html');
           const destDir = resolve(__dirname, 'dist-electron');
           const mainFile = resolve(__dirname, 'dist-electron/main.js');
 
@@ -48,7 +50,8 @@ export default defineConfig({
             mkdirSync(destDir, { recursive: true });
           }
           copyFileSync(preloadSrc, preloadDest);
-          console.log('✓ Preload script copied');
+          copyFileSync(loadingSrc, loadingDest);
+          console.log('✓ Preload script and loading window copied');
 
           // Only reload if main.js exists (not first build)
           if (existsSync(mainFile)) {
@@ -60,19 +63,22 @@ export default defineConfig({
       }
     ]),
     renderer(),
-    // Custom plugin to ensure preload is copied before build
+    // Custom plugin to ensure preload and loading are copied before build
     {
-      name: 'copy-preload',
+      name: 'copy-static-files',
       buildStart() {
         const preloadSrc = resolve(__dirname, 'src/main/preload.cjs');
         const preloadDest = resolve(__dirname, 'dist-electron/preload.cjs');
+        const loadingSrc = resolve(__dirname, 'src/main/loading.html');
+        const loadingDest = resolve(__dirname, 'dist-electron/loading.html');
         const destDir = resolve(__dirname, 'dist-electron');
 
         if (!existsSync(destDir)) {
           mkdirSync(destDir, { recursive: true });
         }
         copyFileSync(preloadSrc, preloadDest);
-        console.log('✓ Preload script copied (buildStart)');
+        copyFileSync(loadingSrc, loadingDest);
+        console.log('✓ Preload script and loading window copied (buildStart)');
       }
     }
   ],

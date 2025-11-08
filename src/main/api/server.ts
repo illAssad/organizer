@@ -266,6 +266,16 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
     return queries.getNotificationHistory();
   });
 
+  // Process all existing todos to create notifications
+  server.post('/api/notifications/process-all', async (request, reply) => {
+    try {
+      const result = queries.processAllTodosForNotifications();
+      reply.code(200).send(result);
+    } catch (error: any) {
+      reply.code(500).send({ error: error.message });
+    }
+  });
+
   // ===== SETTINGS ENDPOINTS =====
 
   // Get setting
@@ -884,7 +894,7 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
   server.post<{ Body: { base64Data: string; extension: string } }>('/api/notes/images', async (request, reply) => {
     try {
       const { base64Data, extension } = request.body;
-      const result = await notes.uploadImage(base64Data, extension);
+      const result = notes.saveImage(base64Data, extension);
       reply.code(201).send(result);
     } catch (error: any) {
       console.error('Save image error:', error.message);

@@ -408,10 +408,21 @@ export default function ChatPanel({ isOpen, onClose }: ChatPanelProps) {
         message.success('Action completed successfully!');
 
         // Refresh the todos list to show the changes
-        fetchTodoTree();
+        await fetchTodoTree();
 
         // Dispatch custom event to notify other components to refresh
         window.dispatchEvent(new CustomEvent('todos-updated'));
+
+        // If this was a create_todo operation, dispatch new-todo-created event
+        // Add delay to ensure React has time to re-render with the new data
+        if (toolName === 'create_todo' && result.data && result.data.id) {
+          setTimeout(() => {
+            console.log('Dispatching new-todo-created event with ID:', result.data.id);
+            window.dispatchEvent(new CustomEvent('new-todo-created', {
+              detail: { todoId: result.data.id }
+            }));
+          }, 300);
+        }
 
         // Add confirmation message
         const confirmationMessage: Message = {

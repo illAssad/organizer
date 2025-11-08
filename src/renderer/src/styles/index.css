@@ -2,6 +2,10 @@
   margin: 0;
   padding: 0;
   box-sizing: border-box;
+  /* Enable word wrapping globally, but never break words in the middle */
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  word-break: keep-all;
 }
 
 html,
@@ -125,4 +129,22 @@ body {
 .popup-todos {
   max-height: 240px;
   overflow-y: auto;
+}
+
+/* Prevent text wrapping in buttons */
+button,
+.ant-btn,
+.ant-btn span {
+  white-space: nowrap;
+}
+
+/* Prevent wrapping in headers and titles */
+h1, h2, h3, h4, h5, h6,
+.ant-typography h1,
+.ant-typography h2,
+.ant-typography h3,
+.ant-typography h4,
+.ant-typography h5,
+.ant-typography h6 {
+  white-space: nowrap;
 }

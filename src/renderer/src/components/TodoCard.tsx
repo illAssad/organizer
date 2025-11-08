@@ -36,6 +36,7 @@ interface TodoCardProps {
   onComplete: (todo: Todo) => void;
   onAddToPlate?: (todoId: number) => void;
   level?: number;
+  isHighlighted?: boolean;
 }
 
 const TodoCard: React.FC<TodoCardProps> = ({
@@ -44,7 +45,8 @@ const TodoCard: React.FC<TodoCardProps> = ({
   onView,
   onComplete,
   onAddToPlate,
-  level = 0
+  level = 0,
+  isHighlighted = false
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [dependencyCount, setDependencyCount] = useState(0);
@@ -143,6 +145,11 @@ const TodoCard: React.FC<TodoCardProps> = ({
       <Card
         className={`todo-card ${todo.status === 'completed' ? 'completed' : ''}`}
         hoverable
+        style={isHighlighted ? {
+          border: '2px solid #1890ff',
+          boxShadow: '0 4px 12px rgba(24, 144, 255, 0.3)',
+          transition: 'all 0.3s ease'
+        } : undefined}
       >
         {/* Header Row: Category Badge + Hover Actions */}
         <div className="todo-card-header">
@@ -295,6 +302,7 @@ const TodoCard: React.FC<TodoCardProps> = ({
               onComplete={onComplete}
               onAddToPlate={onAddToPlate}
               level={level + 1}
+              isHighlighted={false}
             />
           ))}
         </div>

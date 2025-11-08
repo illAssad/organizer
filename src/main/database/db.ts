@@ -290,61 +290,6 @@ CREATE TABLE IF NOT EXISTS _migration_log (
 -- SQLite doesn't support conditional ALTER TABLE, so we'll handle this in code
 `;
 
-export function seedSampleData(database: DatabaseSync): void {
-  console.log('Seeding sample metric data points for development...');
-
-  const sampleData = `
-    -- Insert sample metric data points to demonstrate trends
-    INSERT OR IGNORE INTO metric_data_points (metric_id, value, recorded_at, notes) VALUES
-      -- Weight data (showing downward trend - goal is to decrease)
-      (1, 85.5, datetime('now', '-14 days'), 'Starting weight'),
-      (1, 85.2, datetime('now', '-12 days'), null),
-      (1, 84.8, datetime('now', '-10 days'), 'Good progress'),
-      (1, 84.5, datetime('now', '-8 days'), null),
-      (1, 84.3, datetime('now', '-6 days'), null),
-      (1, 84.0, datetime('now', '-4 days'), 'Halfway to goal'),
-      (1, 83.8, datetime('now', '-2 days'), null),
-      (1, 83.5, datetime('now'), 'Current weight'),
-
-      -- Exercise Minutes (showing upward trend - goal is to increase)
-      (2, 20, datetime('now', '-14 days'), 'Starting routine'),
-      (2, 25, datetime('now', '-12 days'), null),
-      (2, 30, datetime('now', '-10 days'), 'Building consistency'),
-      (2, 35, datetime('now', '-8 days'), null),
-      (2, 40, datetime('now', '-6 days'), null),
-      (2, 45, datetime('now', '-4 days'), 'Feeling stronger'),
-      (2, 50, datetime('now', '-2 days'), null),
-      (2, 55, datetime('now'), 'New personal record'),
-
-      -- Net Worth (showing upward trend)
-      (3, 45000, datetime('now', '-90 days'), 'Q1 2024'),
-      (3, 48000, datetime('now', '-60 days'), 'Q2 2024'),
-      (3, 51000, datetime('now', '-30 days'), 'Q3 2024'),
-      (3, 54000, datetime('now'), 'Current net worth'),
-
-      -- Monthly Savings (variable trend)
-      (4, 800, datetime('now', '-150 days'), 'January'),
-      (4, 1200, datetime('now', '-120 days'), 'February'),
-      (4, 950, datetime('now', '-90 days'), 'March'),
-      (4, 1100, datetime('now', '-60 days'), 'April'),
-      (4, 1300, datetime('now', '-30 days'), 'May'),
-      (4, 1400, datetime('now'), 'June - best month'),
-
-      -- Tasks Completed (showing upward trend)
-      (5, 8, datetime('now', '-14 days'), 'Week 1'),
-      (5, 10, datetime('now', '-12 days'), null),
-      (5, 12, datetime('now', '-10 days'), 'Improving'),
-      (5, 14, datetime('now', '-8 days'), null),
-      (5, 15, datetime('now', '-6 days'), null),
-      (5, 17, datetime('now', '-4 days'), 'Great productivity'),
-      (5, 18, datetime('now', '-2 days'), null),
-      (5, 20, datetime('now'), 'All-time high');
-  `;
-
-  database.exec(sampleData);
-  console.log('Sample data seeded successfully');
-}
-
 export function clearAllMetricData(database: DatabaseSync): void {
   console.log('Clearing all metric data...');
   database.exec('DELETE FROM metric_data_points;');
@@ -391,14 +336,6 @@ export function initDatabase(): DatabaseSync {
 
   // Apply Scheduled Notifications migration
   applyScheduledNotificationsMigration(db);
-
-  // Seed sample data ONLY in development (when app is not packaged)
-  if (!app.isPackaged) {
-    console.log('Development mode detected - seeding sample data');
-    seedSampleData(db);
-  } else {
-    console.log('Production mode - skipping sample data');
-  }
 
   console.log('Database initialized successfully');
 

@@ -225,7 +225,8 @@ function NotesViewContent() {
   const noteListPanelRef = useRef<any>(null);
   const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [isFolderPanelCollapsed, setIsFolderPanelCollapsed] = useState(false);
-  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'typing' | 'saving' | 'saved'>('idle');
+  const [lastSavedTime, setLastSavedTime] = useState<Date | null>(null);
   const [isNoteListPanelCollapsed, setIsNoteListPanelCollapsed] = useState(false);
   const [panelSizes, setPanelSizes] = useState<number[]>(() => {
     const saved = localStorage.getItem('notes-panel-sizes');
@@ -292,6 +293,12 @@ function NotesViewContent() {
       return;
     }
 
+    // Transition to "typing" only from "saved" or "idle" states
+    // Don't change if already "typing" or "saving" to prevent jitter
+    if (autoSaveStatus === 'saved' || autoSaveStatus === 'idle') {
+      setAutoSaveStatus('typing');
+    }
+
     // Clear existing timer
     if (autoSaveTimerRef.current) {
       clearTimeout(autoSaveTimerRef.current);
@@ -308,7 +315,7 @@ function NotesViewContent() {
         clearTimeout(autoSaveTimerRef.current);
       }
     };
-  }, [editingContent, isEditing, selectedNote]);
+  }, [editingContent, isEditing]); // Removed selectedNote to prevent re-triggering after save
 
   const fetchCategories = async () => {
     try {
@@ -425,9 +432,9 @@ function NotesViewContent() {
         message.success('Note saved successfully');
         setIsEditing(false);
       } else {
+        // Show "saved" status and keep it visible
         setAutoSaveStatus('saved');
-        // Reset to idle after 2 seconds
-        setTimeout(() => setAutoSaveStatus('idle'), 2000);
+        setLastSavedTime(new Date());
       }
 
       setSelectedNote(updatedNote);
@@ -476,6 +483,7 @@ function NotesViewContent() {
       setSelectedNote(note);
       setEditingContent(note.content);
       setIsEditing(false);
+      setAutoSaveStatus('idle');
     }
   };
 
@@ -491,6 +499,7 @@ function NotesViewContent() {
       setEditingContent(selectedNote.content);
     }
     setIsEditing(false);
+    setAutoSaveStatus('idle');
   };
 
   const handleDeleteFolder = async (folderId: string) => {
@@ -1206,29 +1215,6 @@ function NotesViewContent() {
                       </Button>
                     ) : (
                       <>
-                        {/* Auto-save status indicator */}
-                        {autoSaveStatus !== 'idle' && (
-                          <Text
-                            type="secondary"
-                            style={{
-                              fontSize: '12px',
-                              color: autoSaveStatus === 'saving' ? '#1890ff' : '#52c41a',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '4px'
-                            }}
-                          >
-                            {autoSaveStatus === 'saving' ? (
-                              <>
-                                <LoadingOutlined /> Saving...
-                              </>
-                            ) : (
-                              <>
-                                <CheckCircleOutlined /> Saved
-                              </>
-                            )}
-                          </Text>
-                        )}
                         <Button onClick={handleCancelEdit}>Cancel</Button>
                         <Button
                           type="primary"
@@ -1707,6 +1693,55 @@ function NotesViewContent() {
             }
           }}
         />
+      )}
+
+      {/* Persistent status bar - only show when editing */}
+      {isEditing && selectedNote && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            height: '24px',
+            background: 'rgba(250, 250, 250, 0.95)',
+            backdropFilter: 'blur(8px)',
+            borderTop: '1px solid rgba(0, 0, 0, 0.06)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'none',
+            zIndex: 999,
+            transition: 'opacity 0.3s ease-in-out',
+            opacity: autoSaveStatus === 'idle' ? 0.6 : 1
+          }}
+        >
+          <Space size="small">
+            {autoSaveStatus === 'typing' && (
+              <>
+                <Text type="secondary" style={{ fontSize: '11px', color: '#999' }}>
+                  Unsaved changes
+                </Text>
+              </>
+            )}
+            {autoSaveStatus === 'saving' && (
+              <>
+                <LoadingOutlined style={{ fontSize: '11px', color: '#1890ff' }} />
+                <Text style={{ fontSize: '11px', color: '#1890ff' }}>
+                  Saving...
+                </Text>
+              </>
+            )}
+            {autoSaveStatus === 'saved' && lastSavedTime && (
+              <>
+                <CheckCircleOutlined style={{ fontSize: '11px', color: '#52c41a' }} />
+                <Text style={{ fontSize: '11px', color: '#52c41a' }}>
+                  All changes saved
+                </Text>
+              </>
+            )}
+          </Space>
+        </div>
       )}
     </Layout>
   );
