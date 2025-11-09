@@ -295,12 +295,12 @@ const CompletedView: React.FC = () => {
   ];
 
   return (
-    <Layout style={{ minHeight: '100vh', background: '#f0f2f5' }}>
+    <Layout style={{ height: '100vh', overflow: 'hidden', background: '#f0f2f5' }}>
       <Header className="app-header">
         <AppNavigation />
       </Header>
 
-      <Content style={{ padding: 24 }}>
+      <Content style={{ padding: 24, overflow: 'auto', height: 'calc(100vh - 64px)' }}>
         <div style={{ background: '#fff', padding: 24, borderRadius: 8 }}>
           <Table
             columns={columns}

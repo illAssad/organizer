@@ -7,6 +7,7 @@ import { CalendarSyncService } from '../services/calendarSyncService.js';
 import { GoogleAuthService } from '../services/googleAuth.js';
 import { GoogleCalendarClient } from '../services/googleCalendar.js';
 import { GoogleTasksClient } from '../services/googleTasks.js';
+import { getLoggingService } from '../services/loggingService.js';
 
 let server: FastifyInstance | null = null;
 let notificationService: NotificationService | null = null;
@@ -1164,6 +1165,20 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
     }
   });
 
+  // Clean up all Google Calendar events and Tasks
+  server.post('/api/google/cleanup', async (reply) => {
+    try {
+      if (!calendarSyncService) {
+        return reply.code(503).send({ error: 'Calendar sync service not initialized' });
+      }
+
+      const result = await calendarSyncService.cleanupGoogleItems();
+      return result;
+    } catch (error: any) {
+      return reply.code(500).send({ error: error.message });
+    }
+  });
+
   // Get sync status
   server.get('/api/google/sync/status', async (reply) => {
     try {
@@ -1327,7 +1342,8 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
     googleAuthService = new GoogleAuthService(db);
 
     // Initialize Calendar Sync service
-    calendarSyncService = new CalendarSyncService(db, googleAuthService);
+    const logger = getLoggingService();
+    calendarSyncService = new CalendarSyncService(db, googleAuthService, logger);
     await calendarSyncService.start();
   } catch (err) {
     console.error('Error starting API server:', err);

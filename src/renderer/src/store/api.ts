@@ -19,6 +19,7 @@ export interface Todo {
   is_on_plate?: number;
   plate_order?: number;
   plate_added_at?: string;
+  google_sync_type?: 'task' | 'event' | 'both' | 'none';
 }
 
 export interface Category {

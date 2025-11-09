@@ -6,9 +6,9 @@ import {
   Tag,
   Button,
   Space,
-  message,
   Tooltip,
-  Modal
+  Modal,
+  App
 } from 'antd';
 import {
   InboxOutlined,
@@ -49,13 +49,20 @@ interface Category {
   icon: string;
 }
 
-const ArchivedView: React.FC = () => {
+const ArchivedViewContent: React.FC = () => {
   const navigate = useNavigate();
+  const { message } = App.useApp();
   const [archivedTodos, setArchivedTodos] = useState<Todo[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedTodo, setSelectedTodo] = useState<Todo | null>(null);
   const [isDetailsModalVisible, setIsDetailsModalVisible] = useState(false);
+
+  // Controlled modal states
+  const [isRestoreModalVisible, setIsRestoreModalVisible] = useState(false);
+  const [todoToRestore, setTodoToRestore] = useState<Todo | null>(null);
+  const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
+  const [todoToDelete, setTodoToDelete] = useState<{id: number, title: string} | null>(null);
 
   useEffect(() => {
     fetchData();
@@ -105,48 +112,48 @@ const ArchivedView: React.FC = () => {
     }
   };
 
-  const handleRestore = async (todo: Todo) => {
-    Modal.confirm({
-      title: 'Restore Task',
-      content: `Restore "${todo.title}" back to pending status?`,
-      okText: 'Restore',
-      cancelText: 'Cancel',
-      onOk: async () => {
-        try {
-          await fetch(`http://localhost:3456/api/todos/${todo.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status: 'pending' })
-          });
-          message.success('Task restored');
-          fetchData();
-        } catch (error) {
-          message.error('Failed to restore task');
-        }
-      }
-    });
+  const handleRestore = (todo: Todo) => {
+    setTodoToRestore(todo);
+    setIsRestoreModalVisible(true);
   };
 
-  const handleDelete = async (id: number) => {
-    Modal.confirm({
-      title: 'Delete Task',
-      content: 'Are you sure you want to permanently delete this task? This action cannot be undone.',
-      okText: 'Delete',
-      okType: 'danger',
-      cancelText: 'Cancel',
-      onOk: async () => {
-        try {
-          await fetch(`http://localhost:3456/api/todos/${id}`, {
-            method: 'DELETE'
-          });
-          message.success('Task deleted permanently');
-          fetchData();
-        } catch (error) {
-          message.error('Failed to delete task');
-          throw error;
-        }
-      }
-    });
+  const handleRestoreConfirm = async () => {
+    if (!todoToRestore) return;
+
+    try {
+      await fetch(`http://localhost:3456/api/todos/${todoToRestore.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'pending' })
+      });
+      message.success('Task restored');
+      fetchData();
+      setIsRestoreModalVisible(false);
+      setTodoToRestore(null);
+    } catch (error) {
+      message.error('Failed to restore task');
+    }
+  };
+
+  const handleDelete = (id: number, title: string) => {
+    setTodoToDelete({ id, title });
+    setIsDeleteModalVisible(true);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!todoToDelete) return;
+
+    try {
+      await fetch(`http://localhost:3456/api/todos/${todoToDelete.id}`, {
+        method: 'DELETE'
+      });
+      message.success('Task deleted permanently');
+      fetchData();
+      setIsDeleteModalVisible(false);
+      setTodoToDelete(null);
+    } catch (error) {
+      message.error('Failed to delete task');
+    }
   };
 
   const getPriorityColor = (priority: number) => {
@@ -237,7 +244,7 @@ const ArchivedView: React.FC = () => {
               size="small"
               danger
               icon={<DeleteOutlined />}
-              onClick={() => handleDelete(record.id)}
+              onClick={() => handleDelete(record.id, record.title)}
             />
           </Tooltip>
         </Space>
@@ -284,9 +291,49 @@ const ArchivedView: React.FC = () => {
           setSelectedTodo(null);
         }}
         onSave={handleUpdateTodo}
-        onDelete={handleDelete}
+        onDelete={(id) => selectedTodo && handleDelete(id, selectedTodo.title)}
       />
+
+      {/* Restore Confirmation Modal */}
+      <Modal
+        title="Restore Task"
+        open={isRestoreModalVisible}
+        onOk={handleRestoreConfirm}
+        onCancel={() => {
+          setIsRestoreModalVisible(false);
+          setTodoToRestore(null);
+        }}
+        okText="Restore"
+        cancelText="Cancel"
+      >
+        <p>Restore "{todoToRestore?.title}" back to pending status?</p>
+      </Modal>
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        title="Delete Task"
+        open={isDeleteModalVisible}
+        onOk={handleDeleteConfirm}
+        onCancel={() => {
+          setIsDeleteModalVisible(false);
+          setTodoToDelete(null);
+        }}
+        okText="Delete"
+        okButtonProps={{ danger: true }}
+        cancelText="Cancel"
+      >
+        <p>Are you sure you want to permanently delete "{todoToDelete?.title}"? This action cannot be undone.</p>
+      </Modal>
     </Layout>
+  );
+};
+
+// Wrap with App component for React 19 compatibility
+const ArchivedView: React.FC = () => {
+  return (
+    <App>
+      <ArchivedViewContent />
+    </App>
   );
 };
 

@@ -8,7 +8,8 @@ import {
   LineChartOutlined,
   SettingOutlined,
   CoffeeOutlined,
-  FileTextOutlined
+  FileTextOutlined,
+  ClockCircleOutlined
 } from '@ant-design/icons';
 import { useNavigate, useLocation } from 'react-router-dom';
 
@@ -68,6 +69,13 @@ export default function AppNavigation({ showTitle = true, compact = false }: App
         </Button>
         <Button
           icon={<CalendarOutlined />}
+          onClick={() => navigate('/calendar')}
+          type={isActive('/calendar') ? 'primary' : 'default'}
+        >
+          {!isCompactMode && 'Calendar'}
+        </Button>
+        <Button
+          icon={<ClockCircleOutlined />}
           onClick={() => navigate('/timeline')}
           type={isActive('/timeline') ? 'primary' : 'default'}
         >

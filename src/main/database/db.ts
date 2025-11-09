@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { app } from 'electron';
 import { join } from 'path';
+import { getLoggingService } from '../services/loggingService.js';
 
 let db: DatabaseSync | null = null;
 
@@ -291,27 +292,31 @@ CREATE TABLE IF NOT EXISTS _migration_log (
 `;
 
 export function clearAllMetricData(database: DatabaseSync): void {
-  console.log('Clearing all metric data...');
+  const logger = getLoggingService();
+  logger.logDatabase('Clearing all metric data');
   database.exec('DELETE FROM metric_data_points;');
   database.exec('DELETE FROM metric_goals;');
-  console.log('Metric data cleared');
+  logger.logDatabase('Metric data cleared');
 }
 
 export function clearAllTodoData(database: DatabaseSync): void {
-  console.log('Clearing all todo data...');
+  const logger = getLoggingService();
+  logger.logDatabase('Clearing all todo data');
   database.exec('DELETE FROM todos;');
   database.exec('DELETE FROM todo_closure;');
-  console.log('Todo data cleared');
+  logger.logDatabase('Todo data cleared');
 }
 
 export function initDatabase(): DatabaseSync {
   if (db) return db;
 
+  const logger = getLoggingService();
+
   // Get user data path for storing the database
   const userDataPath = app.getPath('userData');
   const dbPath = join(userDataPath, 'todos.db');
 
-  console.log(`Initializing database at: ${dbPath}`);
+  logger.logDatabase('Initializing database', { path: dbPath });
 
   // Open database
   db = new DatabaseSync(dbPath);
@@ -340,12 +345,20 @@ export function initDatabase(): DatabaseSync {
   // Apply Google Calendar Sync migration
   applyGoogleCalendarSyncMigration(db);
 
-  console.log('Database initialized successfully');
+  // Apply Google Sync Type migration
+  applyGoogleSyncTypeMigration(db);
+
+  // Apply Notification Unique Constraint migration
+  applyNotificationUniqueConstraintMigration(db);
+
+  logger.logDatabase('Database initialized successfully');
 
   return db;
 }
 
 function applyPlatemigration(db: DatabaseSync): void {
+  const logger = getLoggingService();
+
   // Check if migration already applied
   const migrationCheck = db.prepare(`
     SELECT 1 FROM _migration_log WHERE migration_name = 'add_plate_fields'
@@ -354,7 +367,7 @@ function applyPlatemigration(db: DatabaseSync): void {
   const migrationExists = migrationCheck.get();
 
   if (migrationExists) {
-    console.log('Today\'s Plate migration already applied');
+    logger.logDatabase('Today\'s Plate migration already applied');
     return;
   }
 
@@ -367,19 +380,19 @@ function applyPlatemigration(db: DatabaseSync): void {
     // Add is_on_plate column if it doesn't exist
     if (!columnNames.includes('is_on_plate')) {
       db.exec('ALTER TABLE todos ADD COLUMN is_on_plate INTEGER DEFAULT 0');
-      console.log('Added is_on_plate column');
+      logger.logDatabase('Added is_on_plate column');
     }
 
     // Add plate_order column if it doesn't exist
     if (!columnNames.includes('plate_order')) {
       db.exec('ALTER TABLE todos ADD COLUMN plate_order INTEGER');
-      console.log('Added plate_order column');
+      logger.logDatabase('Added plate_order column');
     }
 
     // Add plate_added_at column if it doesn't exist
     if (!columnNames.includes('plate_added_at')) {
       db.exec('ALTER TABLE todos ADD COLUMN plate_added_at DATETIME');
-      console.log('Added plate_added_at column');
+      logger.logDatabase('Added plate_added_at column');
     }
 
     // Create index for plate queries
@@ -388,14 +401,17 @@ function applyPlatemigration(db: DatabaseSync): void {
     // Log migration as completed
     db.exec(`INSERT INTO _migration_log (migration_name) VALUES ('add_plate_fields')`);
 
-    console.log('Today\'s Plate migration completed successfully');
+    logger.logDatabase('Today\'s Plate migration completed successfully');
   } catch (error) {
+    logger.logError('Database', error, { context: 'applyPlatemigration' });
     console.error('Error applying Today\'s Plate migration:', error);
     throw error;
   }
 }
 
 function applyTimelineOrderMigration(db: DatabaseSync): void {
+  const logger = getLoggingService();
+
   // Check if migration already applied
   const migrationCheck = db.prepare(`
     SELECT 1 FROM _migration_log WHERE migration_name = 'add_timeline_order_field'
@@ -404,7 +420,7 @@ function applyTimelineOrderMigration(db: DatabaseSync): void {
   const migrationExists = migrationCheck.get();
 
   if (migrationExists) {
-    console.log('Timeline Order migration already applied');
+    logger.logDatabase('Timeline Order migration already applied');
     return;
   }
 
@@ -417,7 +433,7 @@ function applyTimelineOrderMigration(db: DatabaseSync): void {
     // Add timeline_order column if it doesn't exist
     if (!columnNames.includes('timeline_order')) {
       db.exec('ALTER TABLE todos ADD COLUMN timeline_order INTEGER');
-      console.log('Added timeline_order column');
+      logger.logDatabase('Added timeline_order column');
     }
 
     // Create index for timeline queries
@@ -426,14 +442,17 @@ function applyTimelineOrderMigration(db: DatabaseSync): void {
     // Log migration as completed
     db.exec(`INSERT INTO _migration_log (migration_name) VALUES ('add_timeline_order_field')`);
 
-    console.log('Timeline Order migration completed successfully');
+    logger.logDatabase('Timeline Order migration completed successfully');
   } catch (error) {
+    logger.logError('Database', error, { context: 'applyTimelineOrderMigration' });
     console.error('Error applying Timeline Order migration:', error);
     throw error;
   }
 }
 
 function applyCrossReferencesMigration(db: DatabaseSync): void {
+  const logger = getLoggingService();
+
   // Check if migration already applied
   const migrationCheck = db.prepare(`
     SELECT 1 FROM _migration_log WHERE migration_name = 'add_cross_references_table'
@@ -442,7 +461,7 @@ function applyCrossReferencesMigration(db: DatabaseSync): void {
   const migrationExists = migrationCheck.get();
 
   if (migrationExists) {
-    console.log('Cross References migration already applied');
+    logger.logDatabase('Cross References migration already applied');
     return;
   }
 
@@ -467,14 +486,17 @@ function applyCrossReferencesMigration(db: DatabaseSync): void {
     // Log migration as completed
     db.exec(`INSERT INTO _migration_log (migration_name) VALUES ('add_cross_references_table')`);
 
-    console.log('Cross References migration completed successfully');
+    logger.logDatabase('Cross References migration completed successfully');
   } catch (error) {
+    logger.logError('Database', error, { context: 'applyCrossReferencesMigration' });
     console.error('Error applying Cross References migration:', error);
     throw error;
   }
 }
 
 function applyScheduledNotificationsMigration(db: DatabaseSync): void {
+  const logger = getLoggingService();
+
   // Check if migration already applied
   const migrationCheck = db.prepare(`
     SELECT 1 FROM _migration_log WHERE migration_name = 'add_scheduled_notifications_table'
@@ -483,7 +505,7 @@ function applyScheduledNotificationsMigration(db: DatabaseSync): void {
   const migrationExists = migrationCheck.get();
 
   if (migrationExists) {
-    console.log('Scheduled Notifications migration already applied');
+    logger.logDatabase('Scheduled Notifications migration already applied');
     return;
   }
 
@@ -509,14 +531,17 @@ function applyScheduledNotificationsMigration(db: DatabaseSync): void {
     // Log migration as completed
     db.exec(`INSERT INTO _migration_log (migration_name) VALUES ('add_scheduled_notifications_table')`);
 
-    console.log('Scheduled Notifications migration completed successfully');
+    logger.logDatabase('Scheduled Notifications migration completed successfully');
   } catch (error) {
+    logger.logError('Database', error, { context: 'applyScheduledNotificationsMigration' });
     console.error('Error applying Scheduled Notifications migration:', error);
     throw error;
   }
 }
 
 function applyGoogleCalendarSyncMigration(db: DatabaseSync): void {
+  const logger = getLoggingService();
+
   // Check if migration already applied
   const migrationCheck = db.prepare(`
     SELECT 1 FROM _migration_log WHERE migration_name = 'add_google_calendar_sync'
@@ -525,12 +550,12 @@ function applyGoogleCalendarSyncMigration(db: DatabaseSync): void {
   const migrationExists = migrationCheck.get();
 
   if (migrationExists) {
-    console.log('Google Calendar Sync migration already applied');
+    logger.logDatabase('Google Calendar Sync migration already applied');
     return;
   }
 
   try {
-    console.log('Applying Google Calendar Sync migration...');
+    logger.logDatabase('Applying Google Calendar Sync migration');
 
     // Check if calendar_sync_mappings table exists
     const tableCheck = db.prepare(`
@@ -554,14 +579,14 @@ function applyGoogleCalendarSyncMigration(db: DatabaseSync): void {
           FOREIGN KEY (todo_id) REFERENCES todos(id) ON DELETE CASCADE
         )
       `);
-      console.log('Created calendar_sync_mappings table');
+      logger.logDatabase('Created calendar_sync_mappings table');
 
       // Create indexes
       db.exec('CREATE INDEX IF NOT EXISTS idx_sync_mappings_todo ON calendar_sync_mappings(todo_id)');
       db.exec('CREATE INDEX IF NOT EXISTS idx_sync_mappings_event ON calendar_sync_mappings(google_calendar_event_id)');
       db.exec('CREATE INDEX IF NOT EXISTS idx_sync_mappings_task ON calendar_sync_mappings(google_tasks_task_id)');
       db.exec('CREATE INDEX IF NOT EXISTS idx_sync_mappings_enabled ON calendar_sync_mappings(sync_enabled)');
-      console.log('Created indexes for calendar_sync_mappings');
+      logger.logDatabase('Created indexes for calendar_sync_mappings');
     }
 
     // Check if calendar_sync_log table exists
@@ -585,11 +610,11 @@ function applyGoogleCalendarSyncMigration(db: DatabaseSync): void {
           status TEXT CHECK(status IN ('success', 'failed', 'partial'))
         )
       `);
-      console.log('Created calendar_sync_log table');
+      logger.logDatabase('Created calendar_sync_log table');
 
       // Create index for sync log queries
       db.exec('CREATE INDEX IF NOT EXISTS idx_sync_log_started ON calendar_sync_log(started_at DESC)');
-      console.log('Created indexes for calendar_sync_log');
+      logger.logDatabase('Created indexes for calendar_sync_log');
     }
 
     // Add Google sync settings with default values
@@ -606,16 +631,135 @@ function applyGoogleCalendarSyncMigration(db: DatabaseSync): void {
       const settingCheck = db.prepare('SELECT 1 FROM settings WHERE key = ?');
       if (!settingCheck.get(key)) {
         db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(key, value);
-        console.log(`Added setting: ${key}`);
+        logger.logDatabase(`Added setting: ${key}`);
       }
     }
 
     // Log migration as completed
     db.exec(`INSERT INTO _migration_log (migration_name) VALUES ('add_google_calendar_sync')`);
 
-    console.log('Google Calendar Sync migration completed successfully');
+    logger.logDatabase('Google Calendar Sync migration completed successfully');
   } catch (error) {
+    logger.logError('Database', error, { context: 'applyGoogleCalendarSyncMigration' });
     console.error('Error applying Google Calendar Sync migration:', error);
+    throw error;
+  }
+}
+
+function applyGoogleSyncTypeMigration(db: DatabaseSync): void {
+  const logger = getLoggingService();
+
+  // Check if migration already applied
+  const migrationCheck = db.prepare(`
+    SELECT 1 FROM _migration_log WHERE migration_name = 'add_google_sync_type_field'
+  `);
+
+  const migrationExists = migrationCheck.get();
+
+  if (migrationExists) {
+    logger.logDatabase('Google Sync Type migration already applied');
+    return;
+  }
+
+  try {
+    // Check if column already exists
+    const checkColumns = db.prepare('PRAGMA table_info(todos)');
+    const columns = checkColumns.all() as Array<{name: string}>;
+    const columnNames = columns.map(c => c.name);
+
+    // Add google_sync_type column if it doesn't exist
+    if (!columnNames.includes('google_sync_type')) {
+      // Options: 'task', 'event', 'both', 'none'
+      // Default to 'none' to prevent unwanted sync of old todos
+      db.exec(`ALTER TABLE todos ADD COLUMN google_sync_type TEXT CHECK(google_sync_type IN ('task', 'event', 'both', 'none')) DEFAULT 'none'`);
+      logger.logDatabase('Added google_sync_type column');
+
+      // Update all existing todos to have 'none' as default to prevent unwanted sync
+      db.exec(`UPDATE todos SET google_sync_type = 'none' WHERE google_sync_type IS NULL`);
+      logger.logDatabase('Set google_sync_type = none for existing todos to prevent unwanted sync');
+    }
+
+    // Create index for sync type queries
+    db.exec('CREATE INDEX IF NOT EXISTS idx_todos_google_sync_type ON todos(google_sync_type)');
+
+    // Log migration as completed
+    db.exec(`INSERT INTO _migration_log (migration_name) VALUES ('add_google_sync_type_field')`);
+
+    logger.logDatabase('Google Sync Type migration completed successfully');
+  } catch (error) {
+    logger.logError('Database', error, { context: 'applyGoogleSyncTypeMigration' });
+    console.error('Error applying Google Sync Type migration:', error);
+    throw error;
+  }
+}
+
+function applyNotificationUniqueConstraintMigration(db: DatabaseSync): void {
+  const logger = getLoggingService();
+
+  // Check if migration already applied
+  const migrationCheck = db.prepare(`
+    SELECT 1 FROM _migration_log WHERE migration_name = 'add_notification_unique_constraint'
+  `);
+
+  const migrationExists = migrationCheck.get();
+
+  if (migrationExists) {
+    logger.logDatabase('Notification Unique Constraint migration already applied');
+    return;
+  }
+
+  try {
+    logger.logDatabase('Applying Notification Unique Constraint migration');
+
+    // SQLite doesn't support adding constraints to existing tables
+    // We need to recreate the table with the constraint
+
+    // First, create a backup of the data
+    db.exec(`
+      CREATE TEMP TABLE scheduled_notifications_backup AS
+      SELECT DISTINCT todo_id, notification_type, scheduled_time, sent_at, created_at
+      FROM scheduled_notifications;
+    `);
+
+    // Drop the old table
+    db.exec('DROP TABLE scheduled_notifications;');
+
+    // Recreate with unique constraint
+    db.exec(`
+      CREATE TABLE scheduled_notifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        todo_id INTEGER NOT NULL,
+        notification_type TEXT CHECK(notification_type IN ('24h', '1h')) NOT NULL,
+        scheduled_time TEXT NOT NULL,
+        sent_at TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(todo_id, notification_type),
+        FOREIGN KEY (todo_id) REFERENCES todos(id) ON DELETE CASCADE
+      );
+    `);
+
+    // Restore data (DISTINCT ensures no duplicates)
+    db.exec(`
+      INSERT OR IGNORE INTO scheduled_notifications (todo_id, notification_type, scheduled_time, sent_at, created_at)
+      SELECT todo_id, notification_type, scheduled_time, sent_at, created_at
+      FROM scheduled_notifications_backup;
+    `);
+
+    // Drop backup
+    db.exec('DROP TABLE scheduled_notifications_backup;');
+
+    // Recreate indexes
+    db.exec('CREATE INDEX IF NOT EXISTS idx_scheduled_notifications_todo ON scheduled_notifications(todo_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_scheduled_notifications_time ON scheduled_notifications(scheduled_time, sent_at)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_scheduled_notifications_pending ON scheduled_notifications(sent_at) WHERE sent_at IS NULL');
+
+    // Log migration as completed
+    db.exec(`INSERT INTO _migration_log (migration_name) VALUES ('add_notification_unique_constraint')`);
+
+    logger.logDatabase('Notification Unique Constraint migration completed successfully');
+  } catch (error) {
+    logger.logError('Database', error, { context: 'applyNotificationUniqueConstraintMigration' });
+    console.error('Error applying Notification Unique Constraint migration:', error);
     throw error;
   }
 }

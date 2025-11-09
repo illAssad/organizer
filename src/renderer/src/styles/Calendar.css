@@ -1,0 +1,37 @@
+.calendar-container {
+  min-height: 100vh;
+  background: #f0f2f5;
+}
+
+.calendar-cell-content {
+  padding: 2px;
+}
+
+.calendar-todo-item {
+  transition: all 0.2s;
+}
+
+.calendar-todo-item:hover {
+  background: #e6f7ff !important;
+  transform: translateX(2px);
+}
+
+.calendar-month-cell {
+  font-size: 12px;
+}
+
+/* Improve calendar date cells */
+.ant-picker-calendar-date-content {
+  height: auto !important;
+  min-height: 60px;
+}
+
+/* Today's date highlight */
+.ant-picker-calendar-date-today {
+  border: 2px solid #1890ff !important;
+}
+
+/* Selected date highlight */
+.ant-picker-calendar-date-selected {
+  background: #e6f7ff !important;
+}

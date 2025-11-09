@@ -397,6 +397,48 @@ export default function Settings() {
     }
   };
 
+  const handleCleanupGoogleItems = () => {
+    modal.confirm({
+      title: 'Clean Up Google Calendar & Tasks',
+      icon: <ExclamationCircleOutlined />,
+      content: (
+        <div>
+          <p><strong>This will delete ALL synced items from Google Calendar and Google Tasks.</strong></p>
+          <p>This action cannot be undone. Your local todos will not be affected.</p>
+          <p>After cleanup, you can re-sync with new settings.</p>
+        </div>
+      ),
+      okText: 'Yes, Delete Everything',
+      okType: 'danger',
+      cancelText: 'Cancel',
+      async onOk() {
+        try {
+          const response = await fetch('http://127.0.0.1:3456/api/google/cleanup', {
+            method: 'POST',
+          });
+
+          if (!response.ok) {
+            throw new Error('Cleanup request failed');
+          }
+
+          const result = await response.json();
+
+          if (result.success) {
+            messageApi.success(
+              `Cleanup complete! Deleted ${result.eventsDeleted} calendar events and ${result.tasksDeleted} tasks.`
+            );
+          } else {
+            messageApi.warning(
+              `Cleanup completed with errors. Deleted ${result.eventsDeleted} events and ${result.tasksDeleted} tasks. Errors: ${result.errors.join(', ')}`
+            );
+          }
+        } catch (error: any) {
+          messageApi.error(`Failed to cleanup: ${error.message}`);
+        }
+      },
+    });
+  };
+
   return (
     <Layout className="settings-container">
       <Header className="app-header">
@@ -537,15 +579,26 @@ export default function Settings() {
                 </Form.Item>
               </Form>
 
-              <Space>
-                <Button type="primary" onClick={handleSaveGoogleSettings} icon={<SaveOutlined />}>
-                  Save Settings
-                </Button>
-                <Button onClick={handleManualSync} icon={<SyncOutlined />}>
-                  Sync Now
-                </Button>
-                <Button danger onClick={handleDisconnect}>
-                  Disconnect
+              <Space direction="vertical" style={{ width: '100%' }}>
+                <Space>
+                  <Button type="primary" onClick={handleSaveGoogleSettings} icon={<SaveOutlined />}>
+                    Save Settings
+                  </Button>
+                  <Button onClick={handleManualSync} icon={<SyncOutlined />}>
+                    Sync Now
+                  </Button>
+                  <Button danger onClick={handleDisconnect}>
+                    Disconnect
+                  </Button>
+                </Space>
+                <Button
+                  danger
+                  type="dashed"
+                  onClick={handleCleanupGoogleItems}
+                  icon={<DeleteOutlined />}
+                  block
+                >
+                  Clean Up All Synced Google Items
                 </Button>
               </Space>
             </Space>

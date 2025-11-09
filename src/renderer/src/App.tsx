@@ -11,6 +11,7 @@ import ArchivedView from './pages/ArchivedView';
 import TodaysPlate from './pages/TodaysPlate';
 import Metrics from './pages/Metrics';
 import NotesView from './pages/NotesView';
+import Calendar from './pages/Calendar';
 import NotificationNotch from './components/NotificationNotch';
 import NotificationDrawer from './components/NotificationDrawer';
 import { useEdgeDetection } from './hooks/useEdgeDetection';
@@ -40,6 +41,7 @@ function App() {
         <Route path="/plate" element={<TodaysPlate />} />
         <Route path="/metrics" element={<Metrics />} />
         <Route path="/notes" element={<NotesView />} />
+        <Route path="/calendar" element={<Calendar />} />
       </Routes>
     </AntdApp>
   );

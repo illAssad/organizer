@@ -4,6 +4,7 @@ import { GoogleCalendarClient, type CalendarEvent } from './googleCalendar.js';
 import { GoogleTasksClient, type TaskItem } from './googleTasks.js';
 import * as queries from '../database/queries.js';
 import type { Todo } from '../database/queries.js';
+import type { LoggingService } from './loggingService.js';
 
 export interface SyncResult {
   success: boolean;
@@ -36,26 +37,27 @@ export class CalendarSyncService {
 
   constructor(
     private db: DatabaseSync,
-    private authService: GoogleAuthService
+    private authService: GoogleAuthService,
+    private logger: LoggingService
   ) {}
 
   /**
    * Start the background sync service
    */
   async start(): Promise<void> {
-    console.log('[CalendarSync] Starting sync service...');
+    this.logger.logSync(null, 'Starting sync service');
 
     // Check if sync is enabled
     const enabled = this.getSetting('google_sync_enabled');
     if (enabled !== 'true') {
-      console.log('[CalendarSync] Sync is disabled');
+      this.logger.logSync(null, 'Sync is disabled');
       return;
     }
 
     // Check if authenticated
     const isAuth = await this.authService.isAuthenticated();
     if (!isAuth) {
-      console.log('[CalendarSync] Not authenticated with Google');
+      this.logger.logSync(null, 'Not authenticated with Google');
       return;
     }
 
@@ -64,9 +66,9 @@ export class CalendarSyncService {
       const auth = await this.authService.getAuthenticatedClient();
       this.calendarClient = new GoogleCalendarClient(auth);
       this.tasksClient = new GoogleTasksClient(auth);
-      console.log('[CalendarSync] Google API clients initialized');
+      this.logger.logSync(null, 'Google API clients initialized');
     } catch (error) {
-      console.error('[CalendarSync] Failed to initialize clients:', error);
+      this.logger.logError('CalendarSync', error, { action: 'initialize_clients' });
       return;
     }
 
@@ -77,11 +79,11 @@ export class CalendarSyncService {
     const intervalMinutes = parseInt(this.getSetting('google_sync_interval_minutes') || '10', 10);
     this.syncInterval = setInterval(() => {
       this.performSync('incremental').catch((error) => {
-        console.error('[CalendarSync] Periodic sync failed:', error);
+        this.logger.logError('CalendarSync', error, { action: 'periodic_sync' });
       });
     }, intervalMinutes * 60 * 1000);
 
-    console.log(`[CalendarSync] Sync service started (interval: ${intervalMinutes} minutes)`);
+    this.logger.logSync(null, 'Sync service started', { intervalMinutes });
   }
 
   /**
@@ -91,7 +93,7 @@ export class CalendarSyncService {
     if (this.syncInterval) {
       clearInterval(this.syncInterval);
       this.syncInterval = null;
-      console.log('[CalendarSync] Sync service stopped');
+      this.logger.logSync(null, 'Sync service stopped');
     }
   }
 
@@ -100,7 +102,7 @@ export class CalendarSyncService {
    */
   async performSync(type: 'full' | 'incremental' | 'manual'): Promise<SyncResult> {
     const startTime = new Date();
-    console.log(`[CalendarSync] Starting ${type} sync...`);
+    this.logger.logSync(null, `Starting ${type} sync`);
 
     const result: SyncResult = {
       success: false,
@@ -143,13 +145,13 @@ export class CalendarSyncService {
       this.setSetting('google_last_sync_time', new Date().toISOString());
 
       // Log sync to database
-      this.logSync(type, startTime, new Date(), result);
+      this.logSyncToDatabase(type, startTime, new Date(), result);
 
-      console.log(`[CalendarSync] ${type} sync completed:`, result);
+      this.logger.logSync(null, `${type} sync completed`, result);
     } catch (error: any) {
-      console.error('[CalendarSync] Sync failed:', error);
+      this.logger.logError('CalendarSync', error, { action: 'perform_sync', type });
       result.errors.push(error.message);
-      this.logSync(type, startTime, new Date(), result);
+      this.logSyncToDatabase(type, startTime, new Date(), result);
     }
 
     return result;
@@ -180,6 +182,7 @@ export class CalendarSyncService {
 
     // Get all todos that should be synced
     const todos = this.getTodosToSync();
+    this.logger.logSync(null, `Found ${todos.length} todos to sync`);
 
     for (const todo of todos) {
       try {
@@ -187,14 +190,26 @@ export class CalendarSyncService {
         const mapping = this.getMapping(todo.id!);
 
         if (mapping) {
+          this.logger.logSync(todo.id!, `Has existing mapping`, {
+            event: mapping.google_calendar_event_id || 'none',
+            task: mapping.google_tasks_task_id || 'none'
+          });
+
           // Update existing event/task if todo was modified
           if (this.shouldUpdateGoogle(todo, mapping)) {
+            this.logger.logSync(todo.id!, `Needs update`, {
+              local_updated: todo.updated_at,
+              last_synced: mapping.last_synced_at
+            });
             await this.updateGoogleItems(calendarId, taskListId, todo, mapping);
             result.eventsUpdated++;
             result.tasksUpdated++;
             result.todosSynced++;
+          } else {
+            this.logger.logSync(todo.id!, 'Up to date, skipping');
           }
         } else {
+          this.logger.logSync(todo.id!, 'No mapping, will create new Google items');
           // Create new event and task
           await this.createGoogleItems(calendarId, taskListId, todo);
           result.eventsCreated++;
@@ -202,7 +217,7 @@ export class CalendarSyncService {
           result.todosSynced++;
         }
       } catch (error: any) {
-        console.error(`[CalendarSync] Failed to sync todo ${todo.id}:`, error);
+        this.logger.logError('CalendarSync', error, { action: 'sync_todo', todoId: todo.id });
         result.errors.push(`Todo ${todo.id}: ${error.message}`);
       }
     }
@@ -231,7 +246,7 @@ export class CalendarSyncService {
         try {
           await this.processGoogleEvent(event);
         } catch (error: any) {
-          console.error(`[CalendarSync] Failed to process event ${event.id}:`, error);
+          this.logger.logError('CalendarSync', error, { action: 'process_event', eventId: event.id });
           result.errors.push(`Event ${event.id}: ${error.message}`);
         }
       }
@@ -243,12 +258,12 @@ export class CalendarSyncService {
         try {
           await this.processGoogleTask(task);
         } catch (error: any) {
-          console.error(`[CalendarSync] Failed to process task ${task.id}:`, error);
+          this.logger.logError('CalendarSync', error, { action: 'process_task', taskId: task.id });
           result.errors.push(`Task ${task.id}: ${error.message}`);
         }
       }
     } catch (error: any) {
-      console.error('[CalendarSync] Failed to pull Google changes:', error);
+      this.logger.logError('CalendarSync', error, { action: 'pull_google_changes' });
       result.errors.push(error.message);
     }
 
@@ -256,32 +271,93 @@ export class CalendarSyncService {
   }
 
   /**
-   * Create Google Calendar event and Task for a todo
+   * Create Google Calendar event and/or Task for a todo based on sync type
+   * Includes idempotency check and cleanup on failure
    */
   private async createGoogleItems(calendarId: string, taskListId: string, todo: Todo): Promise<void> {
-    // Create calendar event
-    const event = await this.calendarClient!.createEvent(calendarId, todo);
+    const syncType = todo.google_sync_type || 'task'; // Default to 'task'
 
-    // Create Google Task
-    const task = await this.tasksClient!.createTask(taskListId, todo);
+    // CRITICAL FIX: Recheck mapping right before creation (race condition protection)
+    const existingMapping = this.getMapping(todo.id!);
+    if (existingMapping) {
+      this.logger.logSync(todo.id!, 'Already has mapping, skipping creation (idempotency check)');
+      return;
+    }
 
-    // Create mapping
-    this.createMapping({
-      todo_id: todo.id!,
-      google_calendar_event_id: event.id,
-      google_tasks_task_id: task.id,
-      google_tasks_list_id: taskListId,
-      last_synced_at: new Date().toISOString(),
-      local_updated_at: todo.updated_at,
-      google_updated_at: event.updated,
-      sync_enabled: true,
-    });
+    this.logger.logSync(todo.id!, `Creating Google items with sync type: ${syncType}`);
 
-    console.log(`[CalendarSync] Created Google items for todo ${todo.id}`);
+    let eventId: string | undefined;
+    let taskId: string | undefined;
+    let googleUpdated: string | undefined;
+
+    // Wrap in try-catch to handle partial failures and cleanup
+    try {
+      // Create calendar event if needed
+      if (syncType === 'event' || syncType === 'both') {
+        this.logger.logSync(todo.id!, 'Creating Google Calendar event');
+        const event = await this.calendarClient!.createEvent(calendarId, todo);
+        eventId = event.id;
+        googleUpdated = event.updated;
+        this.logger.logSync(todo.id!, `Created Google Calendar event ${eventId}`);
+      }
+
+      // Create Google Task if needed
+      if (syncType === 'task' || syncType === 'both') {
+        this.logger.logSync(todo.id!, 'Creating Google Task');
+        const task = await this.tasksClient!.createTask(taskListId, todo);
+        taskId = task.id;
+        this.logger.logSync(todo.id!, `Created Google Task ${taskId}`);
+      }
+
+      // Create mapping only if something was created
+      if (eventId || taskId) {
+        this.createMapping({
+          todo_id: todo.id!,
+          google_calendar_event_id: eventId,
+          google_tasks_task_id: taskId,
+          google_tasks_list_id: taskId ? taskListId : undefined,
+          last_synced_at: new Date().toISOString(),
+          local_updated_at: todo.updated_at,
+          google_updated_at: googleUpdated,
+          sync_enabled: true,
+        });
+
+        this.logger.logSync(todo.id!, 'Successfully created and mapped Google items', {
+          event: eventId || 'none',
+          task: taskId || 'none'
+        });
+      }
+    } catch (error) {
+      this.logger.logError('CalendarSync', error, { action: 'create_google_items', todoId: todo.id });
+
+      // CRITICAL: Clean up any partially created items to prevent orphans
+      if (eventId) {
+        try {
+          this.logger.logSync(todo.id!, `Cleaning up orphaned calendar event ${eventId}`);
+          await this.calendarClient!.deleteEvent(calendarId, eventId);
+          this.logger.logSync(todo.id!, `Successfully deleted orphaned event ${eventId}`);
+        } catch (cleanupError) {
+          this.logger.logError('CalendarSync', cleanupError, { action: 'cleanup_orphaned_event', eventId });
+        }
+      }
+
+      if (taskId) {
+        try {
+          this.logger.logSync(todo.id!, `Cleaning up orphaned task ${taskId}`);
+          await this.tasksClient!.deleteTask(taskListId, taskId);
+          this.logger.logSync(todo.id!, `Successfully deleted orphaned task ${taskId}`);
+        } catch (cleanupError) {
+          this.logger.logError('CalendarSync', cleanupError, { action: 'cleanup_orphaned_task', taskId });
+        }
+      }
+
+      // Re-throw error to be caught by sync loop
+      throw error;
+    }
   }
 
   /**
-   * Update existing Google Calendar event and Task
+   * Update existing Google Calendar event and/or Task based on sync type
    */
   private async updateGoogleItems(
     calendarId: string,
@@ -289,8 +365,10 @@ export class CalendarSyncService {
     todo: Todo,
     mapping: SyncMapping
   ): Promise<void> {
-    // Update calendar event
-    if (mapping.google_calendar_event_id) {
+    const syncType = todo.google_sync_type || 'task'; // Default to 'task'
+
+    // Update calendar event if needed and exists
+    if ((syncType === 'event' || syncType === 'both') && mapping.google_calendar_event_id) {
       const event = await this.calendarClient!.updateEvent(
         calendarId,
         mapping.google_calendar_event_id,
@@ -299,8 +377,8 @@ export class CalendarSyncService {
       mapping.google_updated_at = event.updated;
     }
 
-    // Update Google Task
-    if (mapping.google_tasks_task_id && mapping.google_tasks_list_id) {
+    // Update Google Task if needed and exists
+    if ((syncType === 'task' || syncType === 'both') && mapping.google_tasks_task_id && mapping.google_tasks_list_id) {
       await this.tasksClient!.updateTask(
         mapping.google_tasks_list_id,
         mapping.google_tasks_task_id,
@@ -315,7 +393,7 @@ export class CalendarSyncService {
       local_updated_at: todo.updated_at,
     });
 
-    console.log(`[CalendarSync] Updated Google items for todo ${todo.id}`);
+    this.logger.logSync(todo.id!, `Updated Google items (type: ${syncType})`);
   }
 
   /**
@@ -338,7 +416,7 @@ export class CalendarSyncService {
           last_synced_at: new Date().toISOString(),
         });
 
-        console.log(`[CalendarSync] Updated local todo ${todo.id} from Google event`);
+        this.logger.logSync(todo.id!, 'Updated local todo from Google event');
       }
     }
     // Note: We don't create new todos from Google events - only sync existing ones
@@ -364,7 +442,7 @@ export class CalendarSyncService {
           last_synced_at: new Date().toISOString(),
         });
 
-        console.log(`[CalendarSync] Updated local todo ${todo.id} from Google task`);
+        this.logger.logSync(todo.id!, 'Updated local todo from Google task');
       }
     }
     // Note: We don't create new todos from Google tasks - only sync existing ones
@@ -379,6 +457,7 @@ export class CalendarSyncService {
     let query = `
       SELECT * FROM todos
       WHERE due_date IS NOT NULL
+      AND (google_sync_type IS NULL OR google_sync_type != 'none')
     `;
 
     if (!syncCompleted) {
@@ -495,9 +574,9 @@ export class CalendarSyncService {
   }
 
   /**
-   * Database helper: Log sync operation
+   * Database helper: Log sync operation to database
    */
-  private logSync(
+  private logSyncToDatabase(
     type: 'full' | 'incremental' | 'manual',
     startedAt: Date,
     completedAt: Date,
@@ -561,5 +640,94 @@ export class CalendarSyncService {
     }
 
     return { enabled, lastSync: lastSync || null, nextSync };
+  }
+
+  /**
+   * Clean up all Google Calendar events and Tasks created by this app
+   * This deletes all synced items from Google and clears the sync mappings
+   */
+  async cleanupGoogleItems(): Promise<{
+    success: boolean;
+    eventsDeleted: number;
+    tasksDeleted: number;
+    errors: string[];
+  }> {
+    const result = {
+      success: false,
+      eventsDeleted: 0,
+      tasksDeleted: 0,
+      errors: [] as string[],
+    };
+
+    try {
+      this.logger.logSync(null, 'Starting cleanup of all Google items');
+
+      // Ensure clients are initialized
+      if (!this.calendarClient || !this.tasksClient) {
+        const auth = await this.authService.getAuthenticatedClient();
+        this.calendarClient = new GoogleCalendarClient(auth);
+        this.tasksClient = new GoogleTasksClient(auth);
+      }
+
+      // Get calendar and task list IDs
+      const calendarId = this.getSetting('google_sync_calendar_id') || 'primary';
+
+      // Get all sync mappings
+      const stmt = this.db.prepare(`
+        SELECT * FROM calendar_sync_mappings
+        WHERE sync_enabled = 1
+      `);
+      const mappings = stmt.all() as SyncMapping[];
+
+      this.logger.logSync(null, `Found ${mappings.length} sync mappings to clean up`);
+
+      // Delete each Google Calendar event
+      for (const mapping of mappings) {
+        if (mapping.google_calendar_event_id) {
+          try {
+            await this.calendarClient.deleteEvent(calendarId, mapping.google_calendar_event_id);
+            result.eventsDeleted++;
+            this.logger.logSync(mapping.todo_id, `Deleted event ${mapping.google_calendar_event_id}`);
+          } catch (error: any) {
+            // If event doesn't exist (404), that's okay - it's already deleted
+            if (error.status !== 404 && error.code !== 404) {
+              this.logger.logError('CalendarSync', error, { action: 'delete_event', eventId: mapping.google_calendar_event_id });
+              result.errors.push(`Event ${mapping.google_calendar_event_id}: ${error.message}`);
+            } else {
+              result.eventsDeleted++; // Count as deleted since it's already gone
+            }
+          }
+        }
+
+        if (mapping.google_tasks_task_id && mapping.google_tasks_list_id) {
+          try {
+            await this.tasksClient.deleteTask(mapping.google_tasks_list_id, mapping.google_tasks_task_id);
+            result.tasksDeleted++;
+            this.logger.logSync(mapping.todo_id, `Deleted task ${mapping.google_tasks_task_id}`);
+          } catch (error: any) {
+            // If task doesn't exist (404), that's okay - it's already deleted
+            if (error.status !== 404 && error.code !== 404) {
+              this.logger.logError('CalendarSync', error, { action: 'delete_task', taskId: mapping.google_tasks_task_id });
+              result.errors.push(`Task ${mapping.google_tasks_task_id}: ${error.message}`);
+            } else {
+              result.tasksDeleted++; // Count as deleted since it's already gone
+            }
+          }
+        }
+      }
+
+      // Clear all sync mappings from database
+      const deleteStmt = this.db.prepare('DELETE FROM calendar_sync_mappings');
+      deleteStmt.run();
+      this.logger.logSync(null, 'Cleared all sync mappings from database');
+
+      result.success = result.errors.length === 0;
+      this.logger.logSync(null, 'Cleanup completed', result);
+    } catch (error: any) {
+      this.logger.logError('CalendarSync', error, { action: 'cleanup_google_items' });
+      result.errors.push(error.message);
+    }
+
+    return result;
   }
 }

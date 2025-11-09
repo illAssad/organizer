@@ -7,6 +7,7 @@ import { initDatabase, closeDatabase } from './database/db.js';
 import { startApiServer, stopApiServer } from './api/server.js';
 import * as queries from './database/queries.js';
 import { GoogleAuthService } from './services/googleAuth.js';
+import { initLoggingService, shutdownLoggingService, getLoggingService } from './services/loggingService.js';
 
 // Define __dirname for ES modules
 const __filename = fileURLToPath(import.meta.url);
@@ -59,8 +60,9 @@ function closeLoadingWindow(): void {
 }
 
 function createMainWindow(): void {
+  const logger = getLoggingService();
   const preloadPath = join(__dirname, 'preload.cjs');
-  console.log('Preload path:', preloadPath);
+  logger.logDatabase('createMainWindow', { preloadPath });
 
   // Show loading window first
   createLoadingWindow();
@@ -87,16 +89,17 @@ function createMainWindow(): void {
         try {
           const response = await fetch('http://localhost:5173');
           if (response.ok) {
-            console.log('Vite dev server is ready');
+            logger.logDatabase('Vite dev server is ready');
             await mainWindow.loadURL('http://localhost:5173');
             mainWindow.webContents.openDevTools();
             return;
           }
         } catch (error) {
-          console.log(`Waiting for Vite dev server... (attempt ${i + 1}/${retries})`);
+          logger.logDatabase(`Waiting for Vite dev server (attempt ${i + 1}/${retries})`);
           await new Promise(resolve => setTimeout(resolve, delay));
         }
       }
+      logger.logError('Main', new Error('Failed to connect to Vite dev server'), { retries });
       console.error('Failed to connect to Vite dev server');
       closeLoadingWindow();
     };
@@ -222,6 +225,8 @@ function createTray(): void {
       );
     }
   } catch (error) {
+    const logger = getLoggingService();
+    logger.logError('Main', error, { context: 'createTray icon loading' });
     console.error('Failed to load icon, using fallback');
     icon = nativeImage.createFromDataURL(
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAIRlWElmTU0AKgAAAAgABQESAAMAAAABAAEAAAEaAAUAAAABAAAASgEbAAUAAAABAAAAUgEoAAMAAAABAAIAAIdpAAQAAAABAAAAWgAAAAAAAABIAAAAAQAAAEgAAAABAAOgAQADAAAAAQABAACgAgAEAAAAAQAAACCgAwAEAAAAAQAAACAAAAAAqmNH2AAAAAlwSFlzAAALEwAACxMBAJqcGAAAAVlpVFh0WE1MOmNvbS5hZG9iZS54bXAAAAAAADx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wdGs9IlhNUCBDb3JlIDYuMC4wIj4KICAgPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4KICAgICAgPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIKICAgICAgICAgICAgeG1sbnM6dGlmZj0iaHR0cDovL25zLmFkb2JlLmNvbS90aWZmLzEuMC8iPgogICAgICAgICA8dGlmZjpPcmllbnRhdGlvbj4xPC90aWZmOk9yaWVudGF0aW9uPgogICAgICA8L3JkZjpEZXNjcmlwdGlvbj4KICAgPC9yZGY6UkRGPgo8L3g6eG1wbWV0YT4KGV7hBwAAAYFJREFUWAntVz1OwzAUdpoWqRJCYmBgYOYGcAMuwQ04AlfgCByBE3AEbsAR4AYwsyAxMLRSaSv5Guce8pL4ObbTVKhI/tL3vvfe+5OfE0VRRL/5Yf/5hP8CyAJZIMsEWTzLB1kgy2SZINuMf0BZIMsEmSDbZA=='
@@ -1064,6 +1069,10 @@ function scheduleMidnightPlateClear(): void {
 // ===== APP LIFECYCLE =====
 
 app.whenReady().then(async () => {
+  // Initialize logging service first
+  const loggingService = initLoggingService();
+  console.log('[Main] Logging service initialized');
+
   // Initialize database
   const db = initDatabase();
 
@@ -1110,6 +1119,7 @@ app.on('will-quit', async () => {
   // Cleanup
   await stopApiServer();
   closeDatabase();
+  shutdownLoggingService();
 });
 
 // Extend the app object to track quitting state

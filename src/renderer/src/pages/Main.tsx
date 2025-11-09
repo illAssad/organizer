@@ -106,6 +106,26 @@ export default function Main() {
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightedTodoId, setHighlightedTodoId] = useState<number | null>(null);
   const todoRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const searchInputRef = useRef<any>(null);
+
+  // Command+F / Ctrl+F to focus search
+  useEffect(() => {
+    const handleKeyPress = (e: KeyboardEvent) => {
+      // Command+F (Mac) or Ctrl+F (Windows/Linux)
+      if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+      // Escape to clear search
+      if (e.key === 'Escape' && searchQuery) {
+        setSearchQuery('');
+        searchInputRef.current?.blur();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyPress);
+    return () => document.removeEventListener('keydown', handleKeyPress);
+  }, [searchQuery]);
 
   // Persist compact view preference
   useEffect(() => {
@@ -341,7 +361,8 @@ export default function Main() {
         <Row gutter={16} style={{ marginBottom: 16 }} align="middle">
           <Col flex="auto">
             <Input
-              placeholder="Search tasks by title or description..."
+              ref={searchInputRef}
+              placeholder="Search tasks by title or description... (Press Cmd+F or Ctrl+F)"
               prefix={<SearchOutlined />}
               suffix={
                 searchQuery ? (

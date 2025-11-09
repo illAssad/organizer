@@ -381,7 +381,7 @@ const TimelineView: React.FC = () => {
   };
 
   return (
-    <Layout style={{ minHeight: '100vh', background: '#f0f2f5' }}>
+    <Layout style={{ height: '100vh', overflow: 'hidden', background: '#f0f2f5' }}>
       <Header style={{
         background: '#001529',
         padding: '0 24px',
@@ -390,7 +390,7 @@ const TimelineView: React.FC = () => {
         <AppNavigation />
       </Header>
 
-      <Content style={{ padding: 24 }}>
+      <Content style={{ padding: 24, overflow: 'auto', height: 'calc(100vh - 64px)' }}>
         {/* View Controls */}
         <Card style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>

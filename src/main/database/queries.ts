@@ -1,4 +1,5 @@
 import { getDatabase, clearAllMetricData, clearAllTodoData } from './db.js';
+import { getLoggingService } from '../services/loggingService.js';
 
 export interface Todo {
   id?: number;
@@ -16,6 +17,7 @@ export interface Todo {
   is_on_plate?: number; // 0 or 1 (boolean)
   plate_order?: number;
   plate_added_at?: string;
+  google_sync_type?: 'task' | 'event' | 'both' | 'none';
 }
 
 export interface Category {
@@ -42,8 +44,8 @@ export function createTodo(todo: Todo): number {
   const db = getDatabase();
 
   const stmt = db.prepare(`
-    INSERT INTO todos (title, description, parent_id, category_id, status, priority, due_date, details)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO todos (title, description, parent_id, category_id, status, priority, due_date, details, google_sync_type)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const result = stmt.run(
@@ -54,7 +56,8 @@ export function createTodo(todo: Todo): number {
     todo.status || 'pending',
     todo.priority || 0,
     todo.due_date || null,
-    todo.details || null
+    todo.details || null,
+    todo.google_sync_type || 'task'
   );
 
   const todoId = result.lastInsertRowid as number;
@@ -142,6 +145,10 @@ export function updateTodo(id: number, updates: Partial<Todo>): void {
   if (updates.completed_at !== undefined) {
     fields.push('completed_at = ?');
     values.push(updates.completed_at);
+  }
+  if (updates.google_sync_type !== undefined) {
+    fields.push('google_sync_type = ?');
+    values.push(updates.google_sync_type);
   }
 
   fields.push('updated_at = CURRENT_TIMESTAMP');
@@ -1581,6 +1588,13 @@ export interface ScheduledNotification {
  */
 export function scheduleNotificationsForTodo(todoId: number, dueDate: string): void {
   const db = getDatabase();
+  const logger = getLoggingService();
+
+  // CRITICAL FIX: Delete ALL existing notifications first (both sent and unsent)
+  // This prevents duplicate notifications when updating due dates
+  const deleteStmt = db.prepare('DELETE FROM scheduled_notifications WHERE todo_id = ?');
+  const deleteResult = deleteStmt.run(todoId);
+  logger.logNotification(todoId, `Deleted ${deleteResult.changes} existing notifications`);
 
   const dueDateMs = new Date(dueDate).getTime();
   const now = Date.now();
@@ -1589,22 +1603,29 @@ export function scheduleNotificationsForTodo(todoId: number, dueDate: string): v
   const oneHourBefore = new Date(dueDateMs - (60 * 60 * 1000)).toISOString();
   const twentyFourHoursBefore = new Date(dueDateMs - (24 * 60 * 60 * 1000)).toISOString();
 
+  // Use INSERT OR REPLACE to handle unique constraint gracefully
   const stmt = db.prepare(`
-    INSERT INTO scheduled_notifications (todo_id, notification_type, scheduled_time, created_at)
+    INSERT OR REPLACE INTO scheduled_notifications (todo_id, notification_type, scheduled_time, created_at)
     VALUES (?, ?, ?, CURRENT_TIMESTAMP)
   `);
+
+  let scheduledCount = 0;
 
   // Schedule 24h notification if it's in the future
   if (new Date(twentyFourHoursBefore).getTime() > now) {
     stmt.run(todoId, '24h', twentyFourHoursBefore);
-    console.log(`Scheduled 24h notification for todo #${todoId} at ${twentyFourHoursBefore}`);
+    scheduledCount++;
+    logger.logNotification(todoId, `Scheduled 24h notification at ${twentyFourHoursBefore}`);
   }
 
   // Schedule 1h notification if it's in the future
   if (new Date(oneHourBefore).getTime() > now) {
     stmt.run(todoId, '1h', oneHourBefore);
-    console.log(`Scheduled 1h notification for todo #${todoId} at ${oneHourBefore}`);
+    scheduledCount++;
+    logger.logNotification(todoId, `Scheduled 1h notification at ${oneHourBefore}`);
   }
+
+  logger.logNotification(todoId, `Total ${scheduledCount} notifications scheduled`);
 }
 
 /**
@@ -1614,7 +1635,7 @@ export function deleteNotificationsForTodo(todoId: number): void {
   const db = getDatabase();
   const stmt = db.prepare('DELETE FROM scheduled_notifications WHERE todo_id = ? AND sent_at IS NULL');
   const result = stmt.run(todoId);
-  console.log(`Deleted ${result.changes} unsent notifications for todo #${todoId}`);
+  console.log(`[deleteNotifications] Deleted ${result.changes} unsent notifications for todo #${todoId}`);
 }
 
 /**

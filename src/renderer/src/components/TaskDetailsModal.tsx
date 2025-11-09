@@ -21,6 +21,7 @@ export interface Todo {
   created_at: string;
   updated_at: string;
   completed_at?: string;
+  google_sync_type?: 'task' | 'event' | 'both' | 'none';
 }
 
 export interface Category {
@@ -230,6 +231,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
           status: defaultStatus,
           priority: defaultPriority,
           due_date: null,
+          google_sync_type: 'task',
         });
 
         // Initialize detailsValue for new task
@@ -247,6 +249,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
           status: todo.status,
           priority: todo.priority,
           due_date: todo.due_date ? dayjs(todo.due_date) : null,
+          google_sync_type: todo.google_sync_type || 'task',
         });
 
         // Initialize detailsValue for existing task
@@ -711,6 +714,25 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
           label="Due Date"
         >
           <DatePicker showTime style={{ width: '100%' }} />
+        </Form.Item>
+
+        <Form.Item
+          name="google_sync_type"
+          label={
+            <Space size={4}>
+              <span>Google Sync Type</span>
+              <Tooltip title="Choose how this task syncs to Google: Task (Google Tasks), Event (Google Calendar), Both, or None (no sync)">
+                <QuestionCircleOutlined style={{ cursor: 'help', color: '#999' }} />
+              </Tooltip>
+            </Space>
+          }
+        >
+          <Select style={{ width: '100%' }}>
+            <Option value="task">Task (Google Tasks)</Option>
+            <Option value="event">Event (Google Calendar)</Option>
+            <Option value="both">Both (Tasks & Calendar)</Option>
+            <Option value="none">None (Don't Sync)</Option>
+          </Select>
         </Form.Item>
 
         {/* Dependencies Section */}
