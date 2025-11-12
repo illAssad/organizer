@@ -40,10 +40,12 @@ import {
   useCreateMetricDataPointMutation,
   useUpdateMetricDataPointMutation,
   useDeleteMetricDataPointMutation,
+  useDeleteMetricMutation,
   Metric,
   MetricDataPoint,
 } from '../store/api';
 import AppNavigation from '../components/AppNavigation';
+import CreateMetricModal from '../components/CreateMetricModal';
 
 const { Header, Content } = Layout;
 const { Title, Text } = Typography;
@@ -54,12 +56,16 @@ export default function Metrics() {
   const [selectedMetric, setSelectedMetric] = useState<Metric | null>(null);
   const [isAddDataModalVisible, setIsAddDataModalVisible] = useState(false);
   const [isDetailsModalVisible, setIsDetailsModalVisible] = useState(false);
+  const [isCreateMetricModalVisible, setIsCreateMetricModalVisible] = useState(false);
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
   const [editingPoint, setEditingPoint] = useState<MetricDataPoint | null>(null);
+  const [metricToDelete, setMetricToDelete] = useState<Metric | null>(null);
+  const [isDeleteMetricModalVisible, setIsDeleteMetricModalVisible] = useState(false);
   const [createDataPoint] = useCreateMetricDataPointMutation();
   const [updateDataPoint] = useUpdateMetricDataPointMutation();
   const [deleteDataPoint] = useDeleteMetricDataPointMutation();
+  const [deleteMetric] = useDeleteMetricMutation();
 
   const handleAddData = (metric: Metric) => {
     setSelectedMetric(metric);
@@ -136,6 +142,29 @@ export default function Metrics() {
     }
   };
 
+  const handleDeleteMetric = (metric: Metric) => {
+    setMetricToDelete(metric);
+    setIsDeleteMetricModalVisible(true);
+  };
+
+  const confirmDeleteMetric = async () => {
+    if (!metricToDelete?.id) return;
+
+    try {
+      await deleteMetric(metricToDelete.id).unwrap();
+      message.success(`Metric "${metricToDelete.name}" deleted successfully`);
+      setIsDeleteMetricModalVisible(false);
+      setMetricToDelete(null);
+      // Close details modal if it's the metric being deleted
+      if (selectedMetric?.id === metricToDelete.id) {
+        setIsDetailsModalVisible(false);
+        setSelectedMetric(null);
+      }
+    } catch (error) {
+      message.error('Failed to delete metric');
+    }
+  };
+
   const formatValue = (value: number, metric: Metric) => {
     if (metric.metric_type === 'currency') {
       return `$${value.toLocaleString()}`;
@@ -164,10 +193,21 @@ export default function Metrics() {
       </Header>
 
       <Content style={{ padding: '24px', overflow: 'auto' }}>
+        <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Title level={3} style={{ margin: 0 }}>Metrics Dashboard</Title>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setIsCreateMetricModalVisible(true)}
+          >
+            Create Custom Metric
+          </Button>
+        </div>
+
         {metrics.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '50px', color: '#999' }}>
             <Title level={4}>No metrics yet</Title>
-            <p>Metrics will appear here once you add them</p>
+            <p>Click "Create Custom Metric" to get started!</p>
           </div>
         ) : (
           <Row gutter={[16, 16]}>
@@ -177,6 +217,7 @@ export default function Metrics() {
                   metric={metric}
                   onAddData={handleAddData}
                   onViewDetails={handleViewDetails}
+                  onDelete={handleDeleteMetric}
                   formatValue={formatValue}
                 />
               </Col>
@@ -250,6 +291,31 @@ export default function Metrics() {
           />
         )}
       </Modal>
+
+      <CreateMetricModal
+        visible={isCreateMetricModalVisible}
+        onClose={() => setIsCreateMetricModalVisible(false)}
+      />
+
+      <Modal
+        title="Delete Metric"
+        open={isDeleteMetricModalVisible}
+        onOk={confirmDeleteMetric}
+        onCancel={() => {
+          setIsDeleteMetricModalVisible(false);
+          setMetricToDelete(null);
+        }}
+        okText="Delete"
+        okButtonProps={{ danger: true }}
+        cancelText="Cancel"
+      >
+        <p>
+          Are you sure you want to delete the metric <strong>"{metricToDelete?.name}"</strong>?
+        </p>
+        <p style={{ color: '#ff4d4f' }}>
+          This will permanently delete all data points associated with this metric. This action cannot be undone.
+        </p>
+      </Modal>
     </Layout>
   );
 }
@@ -258,10 +324,11 @@ interface MetricCardProps {
   metric: Metric;
   onAddData: (metric: Metric) => void;
   onViewDetails: (metric: Metric) => void;
+  onDelete: (metric: Metric) => void;
   formatValue: (value: number, metric: Metric) => string;
 }
 
-function MetricCard({ metric, onAddData, onViewDetails, formatValue }: MetricCardProps) {
+function MetricCard({ metric, onAddData, onViewDetails, onDelete, formatValue }: MetricCardProps) {
   const { data: latestData } = useGetLatestMetricValueQuery(metric.id!, {
     skip: !metric.id,
   });
@@ -324,17 +391,28 @@ function MetricCard({ metric, onAddData, onViewDetails, formatValue }: MetricCar
         </Space>
       }
       extra={
-        <Button
-          type="primary"
-          size="small"
-          icon={<PlusOutlined />}
-          onClick={(e) => {
-            e.stopPropagation();
-            onAddData(metric);
-          }}
-        >
-          Record
-        </Button>
+        <Space>
+          <Button
+            type="primary"
+            size="small"
+            icon={<PlusOutlined />}
+            onClick={(e) => {
+              e.stopPropagation();
+              onAddData(metric);
+            }}
+          >
+            Record
+          </Button>
+          <Button
+            danger
+            size="small"
+            icon={<DeleteOutlined />}
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete(metric);
+            }}
+          />
+        </Space>
       }
     >
       <Statistic

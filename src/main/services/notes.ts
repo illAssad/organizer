@@ -92,6 +92,10 @@ export function getFolderTree(): Folder {
       const stats = fs.statSync(itemPath);
 
       if (stats.isDirectory()) {
+        // Skip the images folder - it's for internal storage only
+        if (item === 'images') {
+          continue;
+        }
         // Recursively build child folders
         folder.children.push(buildFolderTree(itemPath, relativePath));
       } else if (item.endsWith('.txt')) {
@@ -417,4 +421,37 @@ export function saveImage(base64Data: string, extension: string = 'png'): { file
     filename,
     relativePath: `images/${filename}`
   };
+}
+
+// Get image file by filename
+export function getImage(filename: string): { buffer: Buffer; mimeType: string } {
+  // Security: prevent path traversal
+  if (filename.includes('..') || filename.includes('/') || filename.includes('\\')) {
+    throw new Error('Invalid filename');
+  }
+
+  const imagesDir = getImagesDirectory();
+  const fullPath = path.join(imagesDir, filename);
+
+  // Check if file exists
+  if (!fs.existsSync(fullPath)) {
+    throw new Error('Image not found');
+  }
+
+  // Read file
+  const buffer = fs.readFileSync(fullPath);
+
+  // Determine MIME type from extension
+  const ext = path.extname(filename).toLowerCase();
+  const mimeTypes: Record<string, string> = {
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml'
+  };
+  const mimeType = mimeTypes[ext] || 'application/octet-stream';
+
+  return { buffer, mimeType };
 }

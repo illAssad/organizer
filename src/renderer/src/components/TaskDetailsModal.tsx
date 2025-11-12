@@ -207,10 +207,32 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     position: { top: 0, left: 0 }
   });
   const [detailsValue, setDetailsValue] = useState('');
+  const [dueDateValue, setDueDateValue] = useState<dayjs.Dayjs | null>(null);
   const detailsTextAreaRef = useRef<any>(null);
   const [referencedNote, setReferencedNote] = useState<{ id: string; title: string; content: string } | null>(null);
   const [referencedTodo, setReferencedTodo] = useState<Todo | null>(null);
   const [referenceModalVisible, setReferenceModalVisible] = useState<'note' | 'todo' | null>(null);
+
+  // Handle keyboard shortcuts
+  useEffect(() => {
+    if (!visible) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't interfere with autocomplete
+      if (autocompleteState.visible) return;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        handleSave();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [visible, autocompleteState.visible]);
 
   useEffect(() => {
     if (todo && visible) {
@@ -234,13 +256,15 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
           google_sync_type: 'task',
         });
 
-        // Initialize detailsValue for new task
+        // Initialize detailsValue and dueDateValue for new task
         setDetailsValue('');
+        setDueDateValue(null);
 
         // Reset pending dependencies for new task
         setPendingDependencies([]);
       } else {
         // Existing todo - use its values
+        const dueDate = todo.due_date ? dayjs(todo.due_date) : null;
         form.setFieldsValue({
           title: todo.title,
           description: todo.description,
@@ -248,12 +272,13 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
           category_id: todo.category_id,
           status: todo.status,
           priority: todo.priority,
-          due_date: todo.due_date ? dayjs(todo.due_date) : null,
+          due_date: dueDate,
           google_sync_type: todo.google_sync_type || 'task',
         });
 
-        // Initialize detailsValue for existing task
+        // Initialize detailsValue and dueDateValue for existing task
         setDetailsValue(todo.details || '');
+        setDueDateValue(dueDate);
       }
     }
   }, [todo, visible, form]);
@@ -713,7 +738,75 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
           name="due_date"
           label="Due Date"
         >
-          <DatePicker showTime style={{ width: '100%' }} />
+          <Space direction="vertical" style={{ width: '100%' }} size={8}>
+            <Space wrap size={[8, 8]}>
+              <Button
+                size="small"
+                onClick={() => {
+                  const tomorrow = dayjs().add(1, 'day').startOf('day');
+                  setDueDateValue(tomorrow);
+                  form.setFieldsValue({ due_date: tomorrow });
+                }}
+              >
+                Tomorrow
+              </Button>
+              <Button
+                size="small"
+                onClick={() => {
+                  // Friday at noon of current week
+                  const friday = dayjs().day(5).hour(12).minute(0).second(0);
+                  // If it's already past Friday, go to next Friday
+                  const endOfWeek = friday.isBefore(dayjs()) ? friday.add(1, 'week') : friday;
+                  setDueDateValue(endOfWeek);
+                  form.setFieldsValue({ due_date: endOfWeek });
+                }}
+              >
+                End of Week
+              </Button>
+              <Button
+                size="small"
+                onClick={() => {
+                  // Sunday at noon of current week
+                  const sunday = dayjs().day(7).hour(12).minute(0).second(0);
+                  // If it's already past Sunday, go to next Sunday
+                  const endOfWeekend = sunday.isBefore(dayjs()) ? sunday.add(1, 'week') : sunday;
+                  setDueDateValue(endOfWeekend);
+                  form.setFieldsValue({ due_date: endOfWeekend });
+                }}
+              >
+                End of Weekend
+              </Button>
+              <Button
+                size="small"
+                onClick={() => {
+                  const endOfMonth = dayjs().endOf('month').hour(23).minute(59).second(0);
+                  setDueDateValue(endOfMonth);
+                  form.setFieldsValue({ due_date: endOfMonth });
+                }}
+              >
+                End of Month
+              </Button>
+              <Button
+                size="small"
+                onClick={() => {
+                  const inOneMonth = dayjs().add(1, 'month').startOf('day');
+                  setDueDateValue(inOneMonth);
+                  form.setFieldsValue({ due_date: inOneMonth });
+                }}
+              >
+                In 1 Month
+              </Button>
+            </Space>
+            <DatePicker
+              showTime
+              style={{ width: '100%' }}
+              value={dueDateValue}
+              onChange={(date) => {
+                setDueDateValue(date);
+                form.setFieldsValue({ due_date: date });
+              }}
+            />
+          </Space>
         </Form.Item>
 
         <Form.Item

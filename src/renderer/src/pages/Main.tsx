@@ -20,7 +20,7 @@ import {
   SearchOutlined,
   CloseCircleOutlined
 } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import Fuse from 'fuse.js';
 import {
   useGetTodoTreeQuery,
@@ -50,6 +50,7 @@ const { Option } = Select;
 
 export default function Main() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { data: todos = [], isLoading: loading } = useGetTodoTreeQuery();
   const { data: categories = [] } = useGetCategoriesQuery();
   const [createTodo] = useCreateTodoMutation();
@@ -71,8 +72,15 @@ export default function Main() {
         console.error('Failed to fetch sync mappings:', error);
       }
     };
+
+    // Fetch immediately
     fetchSyncMappings();
-  }, []);
+
+    // Also fetch after a short delay to catch any real-time syncs that just completed
+    const timeoutId = setTimeout(fetchSyncMappings, 1000);
+
+    return () => clearTimeout(timeoutId);
+  }, [todos]); // Refetch when todos change
 
   // Create lookup set for synced todo IDs
   const syncedTodoIds = useMemo(() => {
@@ -108,14 +116,9 @@ export default function Main() {
   const todoRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const searchInputRef = useRef<any>(null);
 
-  // Command+F / Ctrl+F to focus search
+  // Escape to clear search (Cmd+F is now handled by HotkeysContext)
   useEffect(() => {
     const handleKeyPress = (e: KeyboardEvent) => {
-      // Command+F (Mac) or Ctrl+F (Windows/Linux)
-      if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-      }
       // Escape to clear search
       if (e.key === 'Escape' && searchQuery) {
         setSearchQuery('');
@@ -147,9 +150,7 @@ export default function Main() {
   useEffect(() => {
     const handleNewTodoCreated = (event: CustomEvent) => {
       const todoId = event.detail.todoId;
-      console.log('Received new-todo-created event with ID:', todoId);
       if (todoId) {
-        console.log('Setting highlighted todo ID to:', todoId);
         setHighlightedTodoId(todoId);
       }
     };
@@ -158,16 +159,21 @@ export default function Main() {
     return () => window.removeEventListener('new-todo-created', handleNewTodoCreated as EventListener);
   }, []);
 
+  // Listen for open-new-todo-modal events from hotkeys
+  useEffect(() => {
+    const handleOpenNewTodoModal = () => {
+      handleCreateTodo();
+    };
+
+    window.addEventListener('open-new-todo-modal', handleOpenNewTodoModal);
+    return () => window.removeEventListener('open-new-todo-modal', handleOpenNewTodoModal);
+  }, []);
+
   // Scroll to highlighted todo and expand its group if needed
   useEffect(() => {
-    console.log('Scroll effect triggered. highlightedTodoId:', highlightedTodoId);
-    console.log('todoRefs.current has keys:', Array.from(todoRefs.current.keys()));
-
     if (highlightedTodoId && todoRefs.current.has(highlightedTodoId)) {
-      console.log('Found ref for highlighted todo');
       const element = todoRefs.current.get(highlightedTodoId);
       if (element) {
-        console.log('Element found, scrolling into view');
         // Find which group this todo belongs to and expand it
         const groupElement = element.closest('.todo-group');
         if (groupElement) {
@@ -175,7 +181,6 @@ export default function Main() {
           if (headerElement) {
             const groupName = headerElement.getAttribute('data-group-name');
             if (groupName && !expandedGroups.has(groupName)) {
-              console.log('Expanding group:', groupName);
               setExpandedGroups(prev => new Set([...prev, groupName]));
             }
           }
@@ -183,14 +188,48 @@ export default function Main() {
 
         // Scroll into view after a small delay to ensure the group is expanded
         setTimeout(() => {
-          console.log('Actually scrolling element into view');
           element.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }, 100);
       }
-    } else {
-      console.log('highlightedTodoId not found in refs or no highlightedTodoId');
     }
   }, [highlightedTodoId, todos, expandedGroups]);
+
+  // Handle navigation from command palette with todoId
+  useEffect(() => {
+    const state = location.state as { todoId?: number };
+    if (state?.todoId) {
+      // Flatten todos to find the one with matching ID
+      const flattenTodos = (items: Todo[]): Todo[] => {
+        const result: Todo[] = [];
+        const flatten = (todos: Todo[]) => {
+          todos.forEach(todo => {
+            result.push(todo);
+            if (todo.children && todo.children.length > 0) {
+              flatten(todo.children);
+            }
+          });
+        };
+        flatten(items);
+        return result;
+      };
+
+      const flatTodos = flattenTodos(todos);
+      const todo = flatTodos.find(t => t.id === state.todoId);
+
+      if (todo) {
+        // Set highlighted to trigger scroll
+        setHighlightedTodoId(todo.id!);
+
+        // Open the modal after a delay to ensure scroll happens first
+        setTimeout(() => {
+          handleViewTodo(todo);
+        }, 300);
+      }
+
+      // Clear the navigation state to prevent repeated triggers
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.state, todos]);
 
   const handleCreateTodo = () => {
     // Create a new empty todo object for the modal
@@ -362,7 +401,7 @@ export default function Main() {
           <Col flex="auto">
             <Input
               ref={searchInputRef}
-              placeholder="Search tasks by title or description... (Press Cmd+F or Ctrl+F)"
+              placeholder="Search tasks by title or description..."
               prefix={<SearchOutlined />}
               suffix={
                 searchQuery ? (
@@ -476,7 +515,6 @@ export default function Main() {
                               key={todo.id}
                               ref={(el) => {
                                 if (el && todo.id) {
-                                  console.log('Setting ref for todo ID:', todo.id);
                                   todoRefs.current.set(todo.id, el);
                                 }
                               }}

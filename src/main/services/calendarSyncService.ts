@@ -98,6 +98,118 @@ export class CalendarSyncService {
   }
 
   /**
+   * Sync a single todo immediately (for real-time sync on create/update)
+   */
+  async syncSingleTodo(todoId: number): Promise<void> {
+    // Check if sync is enabled
+    const enabled = this.getSetting('google_sync_enabled');
+    if (enabled !== 'true') {
+      return;
+    }
+
+    // Check if authenticated
+    const isAuth = await this.authService.isAuthenticated();
+    if (!isAuth) {
+      return;
+    }
+
+    try {
+      // Ensure clients are initialized
+      if (!this.calendarClient || !this.tasksClient) {
+        const auth = await this.authService.getAuthenticatedClient();
+        this.calendarClient = new GoogleCalendarClient(auth);
+        this.tasksClient = new GoogleTasksClient(auth);
+      }
+
+      // Get the todo
+      const todo = queries.getTodoById(todoId);
+      if (!todo) {
+        this.logger.logSync(todoId, 'Todo not found, skipping sync');
+        return;
+      }
+
+      // Get calendar and task list IDs
+      const calendarId = this.getSetting('google_sync_calendar_id') || 'primary';
+      const taskListId = this.getSetting('google_sync_tasklist_id') || await this.tasksClient.getDefaultTaskListId();
+
+      // Check if mapping exists
+      const mapping = this.getMapping(todoId);
+
+      if (mapping) {
+        // Update existing Google items
+        this.logger.logSync(todoId, 'Real-time update: Syncing changes to Google');
+        await this.updateGoogleItems(calendarId, taskListId, todo, mapping);
+      } else {
+        // Create new Google items
+        this.logger.logSync(todoId, 'Real-time create: Creating new Google items');
+        await this.createGoogleItems(calendarId, taskListId, todo);
+      }
+
+      this.logger.logSync(todoId, 'Real-time sync completed successfully');
+    } catch (error: any) {
+      this.logger.logError('CalendarSync', error, { action: 'sync_single_todo', todoId });
+      // Don't throw - we don't want to block the API response
+    }
+  }
+
+  /**
+   * Delete Google items for a todo (for real-time sync on delete)
+   */
+  async deleteSingleTodo(todoId: number): Promise<void> {
+    // Check if sync is enabled
+    const enabled = this.getSetting('google_sync_enabled');
+    if (enabled !== 'true') {
+      return;
+    }
+
+    // Check if authenticated
+    const isAuth = await this.authService.isAuthenticated();
+    if (!isAuth) {
+      return;
+    }
+
+    try {
+      // Ensure clients are initialized
+      if (!this.calendarClient || !this.tasksClient) {
+        const auth = await this.authService.getAuthenticatedClient();
+        this.calendarClient = new GoogleCalendarClient(auth);
+        this.tasksClient = new GoogleTasksClient(auth);
+      }
+
+      // Get the mapping
+      const mapping = this.getMapping(todoId);
+      if (!mapping) {
+        this.logger.logSync(todoId, 'No mapping found, nothing to delete from Google');
+        return;
+      }
+
+      // Get calendar and task list IDs
+      const calendarId = this.getSetting('google_sync_calendar_id') || 'primary';
+      const taskListId = mapping.google_tasks_list_id;
+
+      // Delete calendar event if exists
+      if (mapping.google_calendar_event_id) {
+        this.logger.logSync(todoId, `Deleting Google Calendar event ${mapping.google_calendar_event_id}`);
+        await this.calendarClient.deleteEvent(calendarId, mapping.google_calendar_event_id);
+      }
+
+      // Delete task if exists
+      if (mapping.google_tasks_task_id && taskListId) {
+        this.logger.logSync(todoId, `Deleting Google Task ${mapping.google_tasks_task_id}`);
+        await this.tasksClient.deleteTask(taskListId, mapping.google_tasks_task_id);
+      }
+
+      // Delete mapping
+      this.deleteMapping(todoId);
+
+      this.logger.logSync(todoId, 'Real-time delete completed successfully');
+    } catch (error: any) {
+      this.logger.logError('CalendarSync', error, { action: 'delete_single_todo', todoId });
+      // Don't throw - we don't want to block the API response
+    }
+  }
+
+  /**
    * Perform a sync operation
    */
   async performSync(type: 'full' | 'incremental' | 'manual'): Promise<SyncResult> {
@@ -571,6 +683,14 @@ export class CalendarSyncService {
       mapping.sync_enabled ? 1 : 0,
       mapping.todo_id
     );
+  }
+
+  /**
+   * Database helper: Delete sync mapping
+   */
+  private deleteMapping(todoId: number): void {
+    const stmt = this.db.prepare('DELETE FROM calendar_sync_mappings WHERE todo_id = ?');
+    stmt.run(todoId);
   }
 
   /**

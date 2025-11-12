@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Layout,
   Tree,
@@ -199,6 +200,8 @@ interface Folder {
 
 function NotesViewContent() {
   const { message } = App.useApp();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [folderTree, setFolderTree] = useState<Folder | null>(null);
   const [selectedFolder, setSelectedFolder] = useState<string>('/');
   const [selectedNote, setSelectedNote] = useState<Note | null>(null);
@@ -270,6 +273,37 @@ function NotesViewContent() {
     fetchFolderTree();
     fetchCategories();
   }, []);
+
+  // Handle navigation from command palette with noteId
+  useEffect(() => {
+    const state = location.state as { noteId?: string };
+    if (state?.noteId && folderTree) {
+      // Flatten notes to find the one with matching ID
+      const flattenNotes = (folder: Folder): Note[] => {
+        const result: Note[] = [];
+        const flatten = (f: Folder) => {
+          result.push(...f.notes);
+          f.children.forEach(child => flatten(child));
+        };
+        flatten(folder);
+        return result;
+      };
+
+      const flatNotes = flattenNotes(folderTree);
+      const note = flatNotes.find(n => n.id === state.noteId);
+
+      if (note) {
+        // Select the note
+        setSelectedNote(note);
+        setSelectedFolder(note.folder);
+        setEditingContent(note.content);
+        setIsEditing(false); // Start in view mode
+      }
+
+      // Clear the navigation state to prevent repeated triggers
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.state, folderTree]);
 
   // Keyboard shortcut for search (Cmd/Ctrl+P)
   useEffect(() => {
@@ -679,14 +713,14 @@ function NotesViewContent() {
               throw new Error('Failed to upload image');
             }
 
-            const { relativePath } = await response.json();
+            const { filename } = await response.json();
 
-            // Insert markdown image syntax at cursor position
+            // Insert markdown image syntax at cursor position with HTTP URL
             const textarea = textAreaRef.current?.resizableTextArea?.textArea;
             if (textarea) {
               const start = textarea.selectionStart;
               const end = textarea.selectionEnd;
-              const markdownImage = `![image](${relativePath})`;
+              const markdownImage = `![image](http://localhost:3456/api/notes/images/${filename})`;
 
               const newContent =
                 editingContent.substring(0, start) +
@@ -1277,7 +1311,17 @@ function NotesViewContent() {
                             remarkPlugins={[remarkGfm]}
                             components={{
                               p: ({ children }) => {
-                                // Convert children to string for parsing
+                                // Check if children contains React elements (like images)
+                                const hasReactElements = Array.isArray(children)
+                                  ? children.some(child => typeof child === 'object' && child !== null && 'type' in child)
+                                  : (typeof children === 'object' && children !== null && 'type' in children);
+
+                                // If it contains React elements, render them directly
+                                if (hasReactElements) {
+                                  return <p>{children}</p>;
+                                }
+
+                                // Otherwise, process text content for cross-references
                                 const content = String(children);
                                 return <p><CrossReferenceRenderer
                                   content={content}
@@ -1306,7 +1350,17 @@ function NotesViewContent() {
                           remarkPlugins={[remarkGfm]}
                           components={{
                             p: ({ children }) => {
-                              // Convert children to string for parsing
+                              // Check if children contains React elements (like images)
+                              const hasReactElements = Array.isArray(children)
+                                ? children.some(child => typeof child === 'object' && child !== null && 'type' in child)
+                                : (typeof children === 'object' && children !== null && 'type' in children);
+
+                              // If it contains React elements, render them directly
+                              if (hasReactElements) {
+                                return <p>{children}</p>;
+                              }
+
+                              // Otherwise, process text content for cross-references
                               const content = String(children);
                               return <p><CrossReferenceRenderer
                                 content={content}

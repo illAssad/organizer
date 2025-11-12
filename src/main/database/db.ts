@@ -351,6 +351,9 @@ export function initDatabase(): DatabaseSync {
   // Apply Notification Unique Constraint migration
   applyNotificationUniqueConstraintMigration(db);
 
+  // Apply Hotkey Settings migration
+  applyHotkeySettingsMigration(db);
+
   logger.logDatabase('Database initialized successfully');
 
   return db;
@@ -760,6 +763,80 @@ function applyNotificationUniqueConstraintMigration(db: DatabaseSync): void {
   } catch (error) {
     logger.logError('Database', error, { context: 'applyNotificationUniqueConstraintMigration' });
     console.error('Error applying Notification Unique Constraint migration:', error);
+    throw error;
+  }
+}
+
+function applyHotkeySettingsMigration(db: DatabaseSync): void {
+  const logger = getLoggingService();
+
+  // Check if migration already applied
+  const migrationCheck = db.prepare(`
+    SELECT 1 FROM _migration_log WHERE migration_name = 'add_hotkey_settings_table'
+  `);
+
+  const migrationExists = migrationCheck.get();
+
+  if (migrationExists) {
+    logger.logDatabase('Hotkey Settings migration already applied');
+    return;
+  }
+
+  try {
+    logger.logDatabase('Applying Hotkey Settings migration');
+
+    // Create hotkey_settings table
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS hotkey_settings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        action TEXT NOT NULL UNIQUE,
+        hotkey TEXT NOT NULL,
+        description TEXT,
+        enabled BOOLEAN DEFAULT 1,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    logger.logDatabase('Created hotkey_settings table');
+
+    // Insert default hotkeys
+    const defaultHotkeys = [
+      ['navigate_main', 'mod+1', 'Navigate to Main view', 1],
+      ['navigate_plate', 'mod+2', 'Navigate to Today\'s Plate', 1],
+      ['navigate_calendar', 'mod+3', 'Navigate to Calendar', 1],
+      ['navigate_timeline', 'mod+4', 'Navigate to Timeline', 1],
+      ['navigate_metrics', 'mod+5', 'Navigate to Metrics', 1],
+      ['navigate_notes', 'mod+6', 'Navigate to Notes', 1],
+      ['navigate_completed', 'mod+7', 'Navigate to Completed', 1],
+      ['navigate_archived', 'mod+8', 'Navigate to Archived', 1],
+      ['navigate_settings', 'mod+9', 'Navigate to Settings', 1],
+      ['open_command_palette', 'mod+k', 'Open command palette', 1],
+      ['new_todo', 'mod+n', 'Create new todo', 1],
+      ['focus_search', 'mod+f', 'Focus search input', 1]
+    ];
+
+    const insertStmt = db.prepare(`
+      INSERT INTO hotkey_settings (action, hotkey, description, enabled)
+      VALUES (?, ?, ?, ?)
+    `);
+
+    for (const [action, hotkey, description, enabled] of defaultHotkeys) {
+      insertStmt.run(action, hotkey, description, enabled);
+    }
+
+    logger.logDatabase(`Inserted ${defaultHotkeys.length} default hotkeys`);
+
+    // Create index for faster lookups
+    db.exec('CREATE INDEX IF NOT EXISTS idx_hotkey_settings_action ON hotkey_settings(action)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_hotkey_settings_enabled ON hotkey_settings(enabled)');
+
+    // Log migration as completed
+    db.exec(`INSERT INTO _migration_log (migration_name) VALUES ('add_hotkey_settings_table')`);
+
+    logger.logDatabase('Hotkey Settings migration completed successfully');
+  } catch (error) {
+    logger.logError('Database', error, { context: 'applyHotkeySettingsMigration' });
+    console.error('Error applying Hotkey Settings migration:', error);
     throw error;
   }
 }

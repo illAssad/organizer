@@ -110,10 +110,20 @@ export interface GoogleAuthStatus {
   expiresAt?: number;
 }
 
+export interface HotkeySetting {
+  id: number;
+  action: string;
+  hotkey: string;
+  description?: string;
+  enabled: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export const todoApi = createApi({
   reducerPath: 'todoApi',
   baseQuery: fetchBaseQuery({ baseUrl: API_BASE }),
-  tagTypes: ['Todos', 'Categories', 'Plate', 'Metrics', 'MetricData', 'MetricGoals', 'GoogleSync', 'GoogleAuth'],
+  tagTypes: ['Todos', 'Categories', 'Plate', 'Metrics', 'MetricData', 'MetricGoals', 'GoogleSync', 'GoogleAuth', 'Hotkeys'],
   endpoints: (builder) => ({
     // Todo endpoints
     getTodoTree: builder.query<Todo[], void>({
@@ -393,6 +403,27 @@ export const todoApi = createApi({
       query: () => '/google/settings',
       providesTags: ['GoogleSync'],
     }),
+
+    // Hotkey endpoints
+    getHotkeys: builder.query<HotkeySetting[], void>({
+      query: () => '/hotkeys',
+      providesTags: ['Hotkeys'],
+    }),
+    updateHotkey: builder.mutation<HotkeySetting, { id: number; hotkey?: string; enabled?: boolean }>({
+      query: ({ id, ...body }) => ({
+        url: `/hotkeys/${id}`,
+        method: 'PUT',
+        body,
+      }),
+      invalidatesTags: ['Hotkeys'],
+    }),
+    resetHotkeys: builder.mutation<HotkeySetting[], void>({
+      query: () => ({
+        url: '/hotkeys/reset',
+        method: 'POST',
+      }),
+      invalidatesTags: ['Hotkeys'],
+    }),
   }),
 });
 
@@ -434,4 +465,7 @@ export const {
   useGetGoogleTaskListsQuery,
   useUpdateGoogleSettingsMutation,
   useGetGoogleSettingsQuery,
+  useGetHotkeysQuery,
+  useUpdateHotkeyMutation,
+  useResetHotkeysMutation,
 } = todoApi;

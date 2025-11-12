@@ -39,6 +39,7 @@ import {
   type GoogleAuthStatus,
 } from '../store/api';
 import AppNavigation from '../components/AppNavigation';
+import HotkeySettings from '../components/HotkeySettings';
 
 const { Header, Content } = Layout;
 const { Title, Paragraph } = Typography;
@@ -773,6 +774,17 @@ export default function Settings() {
               Save Defaults
             </Button>
           </Form>
+
+          <Divider />
+
+          <Title level={4}>
+            ⌨️ Keyboard Shortcuts
+          </Title>
+          <Paragraph type="secondary">
+            Configure keyboard shortcuts for navigation and actions. Press the Record button to capture a new key combination.
+          </Paragraph>
+
+          <HotkeySettings />
 
           <Divider />
 

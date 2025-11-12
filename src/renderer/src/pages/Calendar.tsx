@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Layout,
   Calendar,
@@ -27,6 +28,7 @@ const { Option } = Select;
 type ViewMode = 'month' | 'year';
 
 export default function CalendarPage() {
+  const location = useLocation();
   const [selectedDate, setSelectedDate] = useState<Dayjs>(dayjs());
   const [viewMode, setViewMode] = useState<ViewMode>('month');
   const [selectedTodo, setSelectedTodo] = useState<Todo | null>(null);
@@ -35,6 +37,16 @@ export default function CalendarPage() {
 
   const { data: todos = [] } = useGetTodoTreeQuery();
   const { data: categories = [] } = useGetCategoriesQuery();
+
+  // Handle navigation from command palette with specific date
+  useEffect(() => {
+    const state = location.state as { selectedDate?: string } | null;
+    if (state?.selectedDate) {
+      setSelectedDate(dayjs(state.selectedDate));
+      // Clear the state so it doesn't persist on refresh
+      window.history.replaceState({}, document.title);
+    }
+  }, [location.state]);
 
   // Flatten todo tree to get all todos with due dates
   const flattenTodos = (todoList: Todo[]): Todo[] => {

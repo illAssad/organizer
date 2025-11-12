@@ -88,6 +88,14 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
     try {
       const id = queries.createTodo(request.body);
       const todo = queries.getTodoById(id);
+
+      // Trigger real-time Google Calendar sync
+      if (calendarSyncService) {
+        calendarSyncService.syncSingleTodo(id).catch(err => {
+          console.error('Real-time sync error on create:', err);
+        });
+      }
+
       reply.code(201).send(todo);
     } catch (error: any) {
       reply.code(400).send({ error: error.message });
@@ -101,6 +109,14 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
     try {
       queries.updateTodo(id, request.body);
       const todo = queries.getTodoById(id);
+
+      // Trigger real-time Google Calendar sync
+      if (calendarSyncService) {
+        calendarSyncService.syncSingleTodo(id).catch(err => {
+          console.error('Real-time sync error on update:', err);
+        });
+      }
+
       return todo;
     } catch (error: any) {
       reply.code(400).send({ error: error.message });
@@ -111,6 +127,14 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
   server.post<{ Params: { id: string } }>('/api/todos/:id/complete', async (request) => {
     const id = parseInt(request.params.id);
     queries.completeTodo(id);
+
+    // Trigger real-time Google Calendar sync
+    if (calendarSyncService) {
+      calendarSyncService.syncSingleTodo(id).catch(err => {
+        console.error('Real-time sync error on complete:', err);
+      });
+    }
+
     return { success: true, message: 'Todo completed and children promoted' };
   });
 
@@ -119,6 +143,13 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
     const id = parseInt(request.params.id);
 
     try {
+      // Trigger real-time Google Calendar sync BEFORE deleting
+      if (calendarSyncService) {
+        calendarSyncService.deleteSingleTodo(id).catch(err => {
+          console.error('Real-time sync error on delete:', err);
+        });
+      }
+
       queries.deleteTodo(id);
       reply.code(204).send();
     } catch (error: any) {
@@ -909,6 +940,24 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
     }
   });
 
+  // Serve image by filename (MUST come before wildcard route)
+  server.get<{ Params: { filename: string } }>('/api/notes/images/:filename', async (request, reply) => {
+    try {
+      const { filename } = request.params;
+      const { buffer, mimeType } = notes.getImage(filename);
+
+      reply
+        .header('Content-Type', mimeType)
+        .header('Cache-Control', 'public, max-age=31536000') // Cache for 1 year
+        .header('Cross-Origin-Resource-Policy', 'cross-origin')
+        .header('X-Content-Type-Options', 'nosniff')
+        .send(buffer);
+    } catch (error: any) {
+      console.error('Get image error:', error.message);
+      reply.code(404).send({ error: error.message });
+    }
+  });
+
   // Get all notes (flat list)
   server.get('/api/notes', async () => {
     try {
@@ -1323,6 +1372,108 @@ export async function startApiServer(port: number = 3456): Promise<FastifyInstan
       `);
       const mappings = stmt.all();
       return mappings;
+    } catch (error: any) {
+      return { error: error.message };
+    }
+  });
+
+  // ===== HOTKEY SETTINGS ENDPOINTS =====
+
+  // Get all hotkey settings
+  server.get('/api/hotkeys', async () => {
+    try {
+      const db = getDatabase();
+      const stmt = db.prepare('SELECT * FROM hotkey_settings ORDER BY id');
+      const hotkeys = stmt.all();
+      return hotkeys;
+    } catch (error: any) {
+      return { error: error.message };
+    }
+  });
+
+  // Update a hotkey setting
+  server.put('/api/hotkeys/:id', async (request) => {
+    try {
+      const { id } = request.params as { id: string };
+      const { hotkey, enabled } = request.body as { hotkey?: string; enabled?: boolean };
+
+      const db = getDatabase();
+
+      // Build update query dynamically based on provided fields
+      const updates: string[] = [];
+      const values: any[] = [];
+
+      if (hotkey !== undefined) {
+        updates.push('hotkey = ?');
+        values.push(hotkey);
+      }
+      if (enabled !== undefined) {
+        updates.push('enabled = ?');
+        values.push(enabled ? 1 : 0);
+      }
+
+      if (updates.length === 0) {
+        return { error: 'No fields to update' };
+      }
+
+      updates.push('updated_at = CURRENT_TIMESTAMP');
+      values.push(id);
+
+      const stmt = db.prepare(`
+        UPDATE hotkey_settings
+        SET ${updates.join(', ')}
+        WHERE id = ?
+      `);
+
+      stmt.run(...values);
+
+      // Return updated hotkey
+      const getStmt = db.prepare('SELECT * FROM hotkey_settings WHERE id = ?');
+      const updated = getStmt.get(id);
+
+      return updated;
+    } catch (error: any) {
+      return { error: error.message };
+    }
+  });
+
+  // Reset hotkeys to defaults
+  server.post('/api/hotkeys/reset', async () => {
+    try {
+      const db = getDatabase();
+
+      // Delete all existing hotkeys
+      db.prepare('DELETE FROM hotkey_settings').run();
+
+      // Re-insert defaults
+      const defaultHotkeys = [
+        ['navigate_main', 'mod+1', 'Navigate to Main view', 1],
+        ['navigate_plate', 'mod+2', 'Navigate to Today\'s Plate', 1],
+        ['navigate_calendar', 'mod+3', 'Navigate to Calendar', 1],
+        ['navigate_timeline', 'mod+4', 'Navigate to Timeline', 1],
+        ['navigate_metrics', 'mod+5', 'Navigate to Metrics', 1],
+        ['navigate_notes', 'mod+6', 'Navigate to Notes', 1],
+        ['navigate_completed', 'mod+7', 'Navigate to Completed', 1],
+        ['navigate_archived', 'mod+8', 'Navigate to Archived', 1],
+        ['navigate_settings', 'mod+9', 'Navigate to Settings', 1],
+        ['open_command_palette', 'mod+k', 'Open command palette', 1],
+        ['new_todo', 'mod+n', 'Create new todo', 1],
+        ['focus_search', 'mod+f', 'Focus search input', 1]
+      ];
+
+      const insertStmt = db.prepare(`
+        INSERT INTO hotkey_settings (action, hotkey, description, enabled)
+        VALUES (?, ?, ?, ?)
+      `);
+
+      for (const [action, hotkey, description, enabled] of defaultHotkeys) {
+        insertStmt.run(action, hotkey, description, enabled);
+      }
+
+      // Return all hotkeys
+      const stmt = db.prepare('SELECT * FROM hotkey_settings ORDER BY id');
+      const hotkeys = stmt.all();
+      return hotkeys;
     } catch (error: any) {
       return { error: error.message };
     }
