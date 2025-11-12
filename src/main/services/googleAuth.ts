@@ -21,10 +21,9 @@ export class GoogleAuthService {
     'https://www.googleapis.com/auth/tasks',
   ];
 
-  // Google OAuth2 client credentials for desktop app
   // Google OAuth2 client credentials from environment variables
-  private readonly CLIENT_ID = 'process.env.GOOGLE_CLIENT_ID || ''';
-  private readonly CLIENT_SECRET = 'process.env.GOOGLE_CLIENT_SECRET || ''';
+  private readonly CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
+  private readonly CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
   private readonly REDIRECT_URI = 'http://localhost:3000/callback'; // BrowserWindow redirect flow
 
   constructor(private db: DatabaseSync) {

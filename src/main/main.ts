@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, Notification, safeStorage, screen } from 'electron';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
